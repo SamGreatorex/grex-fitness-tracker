@@ -1,19 +1,31 @@
 "use client";
 
-import { PLANS, PLAN_KEYS, TRIAL_DAYS, formatPrice } from "../lib/billing";
+import { AUDIENCES, PLANS, PLAN_KEYS, PLAN_ORDER, TRIAL_DAYS, formatPrice, isTrialPlan } from "../lib/billing";
 import styles from "./PlanPicker.module.css";
 
-const ORDER = [PLAN_KEYS.TRIAL, PLAN_KEYS.BASIC, PLAN_KEYS.PRO];
-
-// The three ways to use the app, as selectable cards. `trialAvailable`
-// false greys out the free trial (it can only be taken once); `current`
-// marks the plan they're on; `compact` trims the feature lists (sign-up).
-export default function PlanPicker({ selected, onSelect, trialAvailable = true, current, compact = false, name = "plan" }) {
+// One audience's plans (members: trial, Basic, Pro; trainers: trial and the
+// four client tiers), as selectable cards. `trialAvailable` false greys
+// out the free trial (it can only be taken once); `current` marks the plan
+// they're on; `compact` trims the feature lists (sign-up).
+export default function PlanPicker({
+  selected,
+  onSelect,
+  audience = AUDIENCES.MEMBER,
+  trialAvailable = true,
+  current,
+  compact = false,
+  name = "plan",
+}) {
+  const trainer = audience === AUDIENCES.TRAINER;
   return (
-    <div className={`${styles.plans} ${compact ? styles.compact : ""}`} role="radiogroup" aria-label="Choose a plan">
-      {ORDER.map((key) => {
+    <div
+      className={`${styles.plans} ${compact ? styles.compact : ""} ${trainer ? styles.trainerPlans : ""}`}
+      role="radiogroup"
+      aria-label={trainer ? "Choose a trainer plan" : "Choose a plan"}
+    >
+      {PLAN_ORDER[audience].map((key) => {
         const plan = PLANS[key];
-        const disabled = key === PLAN_KEYS.TRIAL && !trialAvailable;
+        const disabled = isTrialPlan(key) && !trialAvailable;
         const isSelected = selected === key;
         return (
           <label
@@ -33,6 +45,7 @@ export default function PlanPicker({ selected, onSelect, trialAvailable = true, 
               <span className={styles.name}>
                 {plan.name}
                 {key === PLAN_KEYS.PRO && <span className={styles.badge}>Personal trainer</span>}
+                {trainer && !isTrialPlan(key) && <span className={styles.clientsBadge}>{plan.clientLimit} clients</span>}
                 {current === key && <span className={styles.currentBadge}>Current</span>}
               </span>
               <span className={styles.price}>
@@ -57,6 +70,29 @@ export default function PlanPicker({ selected, onSelect, trialAvailable = true, 
           </label>
         );
       })}
+    </div>
+  );
+}
+
+// "I'm a member" / "I'm a personal trainer" — which set of plans to show.
+export function AudienceSwitch({ audience, onChange }) {
+  return (
+    <div className={styles.audience} role="radiogroup" aria-label="Who is this account for?">
+      {[
+        [AUDIENCES.MEMBER, "I'm training"],
+        [AUDIENCES.TRAINER, "I'm a personal trainer"],
+      ].map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          role="radio"
+          aria-checked={audience === key}
+          className={`${styles.audienceOption} ${audience === key ? styles.audienceSelected : ""}`}
+          onClick={() => onChange(key)}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

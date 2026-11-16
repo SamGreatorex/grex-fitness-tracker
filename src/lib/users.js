@@ -4,6 +4,7 @@ import { ddb, TABLES } from "./dynamo";
 import { getUserClaims } from "./verifyToken";
 import { ROLES } from "./profile";
 import { refreshSubscription } from "./subscriptions";
+import { accessFor } from "./billing";
 
 // Returns the caller's row from the users table, creating it (as a basic
 // user, seeded with the name/email they signed up with) on first call.
@@ -24,6 +25,23 @@ export async function requireRole(request, roles) {
   if (!user) return { denied: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   if (!roles.includes(user.role)) return { denied: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   return { user };
+}
+
+// For Trainer mode routes: a PT on a live trainer plan, or an admin. A PT
+// whose plan has lapsed (or who never chose one) gets a 402 telling the app
+// to send them to choose a trainer plan.
+export async function requireTrainer(request) {
+  const result = await requireRole(request, [ROLES.PT, ROLES.ADMIN]);
+  if (result.denied) return result;
+  if (!accessFor(result.user).canCoach) {
+    return {
+      denied: NextResponse.json(
+        { error: "Choose a trainer plan to use Trainer mode.", code: "trainer_plan_required" },
+        { status: 402 }
+      ),
+    };
+  }
+  return result;
 }
 
 async function getOrCreateUser(claims) {

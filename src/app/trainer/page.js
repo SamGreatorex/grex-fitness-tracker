@@ -54,6 +54,9 @@ export default function TrainerHome() {
   const q = search.trim().toLowerCase();
   const clients = useMemo(() => data?.clients.filter((u) => matches(u, q)), [data, q]);
   const available = useMemo(() => data?.available.filter((u) => matches(u, q)), [data, q]);
+  // Clients their plan allows (limit null = no limit, e.g. admins).
+  const allowance = data?.allowance;
+  const full = allowance?.limit != null && allowance.used >= allowance.limit;
 
   return (
     <>
@@ -79,8 +82,14 @@ export default function TrainerHome() {
 
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>
-            My clients{data ? ` (${data.clients.length})` : ""}
+            My clients
+            {data && (allowance?.limit != null ? ` (${allowance.used} of ${allowance.limit})` : ` (${data.clients.length})`)}
           </h2>
+          {allowance?.limit != null && (
+            <Link href="/subscribe?next=/trainer" className={styles.planLink}>
+              {full ? "Need more? Change plan" : "Change plan"}
+            </Link>
+          )}
         </div>
         {!clients ? (
           <p className={styles.empty}>Loading…</p>
@@ -115,7 +124,11 @@ export default function TrainerHome() {
             Available{data ? ` (${data.available.length})` : ""}
           </h2>
         </div>
-        <p className={styles.sectionHint}>Users without a PT. Take someone on to start building their programmes.</p>
+        <p className={styles.sectionHint}>
+          {full
+            ? `Your plan's ${allowance.limit} client places are all taken. Move to a bigger plan, or release a client, to take someone else on.`
+            : "Users without a PT. Take someone on to start building their programmes."}
+        </p>
         {!available ? (
           <p className={styles.empty}>Loading…</p>
         ) : available.length === 0 ? (
@@ -135,7 +148,8 @@ export default function TrainerHome() {
                 <button
                   type="button"
                   className={styles.secondaryButton}
-                  disabled={busyUserId === u.userId}
+                  disabled={full || busyUserId === u.userId}
+                  title={full ? "Your plan's client places are all taken" : undefined}
                   onClick={() => takeOn(u)}
                 >
                   {busyUserId === u.userId ? "Adding…" : "Take on"}

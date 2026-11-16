@@ -251,12 +251,95 @@ describe("cards (3.15, 3.16)", () => {
   });
 });
 
-describe("staff and bad actions (3.18)", () => {
-  it("trainers and admins don't need a plan", async () => {
-    for (const role of ["pt", "admin"]) {
-      const result = await applyBillingAction({ userId: "s1", role }, "start_trial", {}, NOW);
-      expect(result).toEqual({ status: 400, error: "Trainer and admin accounts don't need a plan." });
-    }
+describe("trainer plans", () => {
+  const pt = (plan, subExtra) => paidUser(plan, subExtra, { role: "pt" });
+
+  it("starts the trainer trial and makes them a PT", async () => {
+    const table = useUsersTable(ddb, newUser());
+    const result = await applyBillingAction(newUser(), "start_trial", { audience: "trainer" }, NOW);
+
+    expect(result.message).toBe(`Your ${TRIAL_DAYS}-day trainer trial has started — you can take on up to 10 clients.`);
+    expect(table.row.role).toBe("pt");
+    expect(table.row.subscription).toMatchObject({ plan: "pt_trial", status: "trialing" });
+  });
+
+  it("always gives a PT the trainer trial", async () => {
+    const user = { userId: "u1", role: "pt" };
+    const table = useUsersTable(ddb, user);
+    await applyBillingAction(user, "start_trial", {}, NOW);
+    expect(table.row.subscription.plan).toBe("pt_trial");
+  });
+
+  it("subscribing a member to a trainer tier charges now and makes them a PT", async () => {
+    const table = useUsersTable(ddb, paidUser("pro"));
+    const result = await applyBillingAction(paidUser("pro"), "subscribe", { plan: "pt_starter" }, NOW);
+
+    expect(result.message).toBe("You're on Starter — £10.00 a month.");
+    expect(table.row.role).toBe("pt");
+    expect(table.row.subscription).toMatchObject({ plan: "pt_starter", status: "active", currentPeriodStart: NOW_ISO });
+    expect(table.row.payments.at(-1)).toMatchObject({ status: "succeeded", amountPence: 1000 });
+  });
+
+  it.each([
+    ["pt_growth", 1900],
+    ["pt_coach", 3500],
+    ["pt_studio", 5900],
+  ])("charges %s's price", async (plan, pence) => {
+    const user = { ...newUser(), role: "pt" };
+    const table = useUsersTable(ddb, user);
+    await applyBillingAction(user, "subscribe", { plan, paymentMethod: card }, NOW);
+    expect(table.row.payments.at(-1).amountPence).toBe(pence);
+  });
+
+  it("upgrades a tier straight away", async () => {
+    const table = useUsersTable(ddb, pt("pt_starter"), { clientCount: 10 });
+    await applyBillingAction(pt("pt_starter"), "subscribe", { plan: "pt_coach" }, NOW);
+    expect(table.row.subscription).toMatchObject({ plan: "pt_coach", currentPeriodStart: NOW_ISO });
+  });
+
+  it("moves to a smaller tier at the end of the paid month when the clients fit", async () => {
+    const table = useUsersTable(ddb, pt("pt_coach"), { clientCount: 25 });
+    const result = await applyBillingAction(pt("pt_coach"), "subscribe", { plan: "pt_growth" }, NOW);
+
+    expect(result.message).toMatch(/^You'll move to Growth on .* — Coach stays until then\.$/);
+    expect(table.row.subscription).toMatchObject({ plan: "pt_coach", pendingPlan: "pt_growth" });
+    expect(table.row.payments).toBeUndefined();
+  });
+
+  it("blocks a tier with room for fewer clients than they have", async () => {
+    const table = useUsersTable(ddb, pt("pt_coach"), { clientCount: 30 });
+    const result = await applyBillingAction(pt("pt_coach"), "subscribe", { plan: "pt_growth" }, NOW);
+
+    expect(result).toEqual({
+      status: 409,
+      error: "Growth allows up to 25 clients and you have 30. Release 5 first, or choose a bigger plan.",
+    });
+    expect(table.row.subscription.pendingPlan).toBeUndefined();
+  });
+
+  it("checks the client count when a lapsed PT comes back too", async () => {
+    const user = { userId: "u1", role: "pt", subscription: { plan: "pt_studio", status: "expired", currentPeriodEnd: "2026-06-01T00:00:00.000Z" } };
+    useUsersTable(ddb, user, { clientCount: 12 });
+    const result = await applyBillingAction(user, "subscribe", { plan: "pt_starter", paymentMethod: card }, NOW);
+    expect(result.status).toBe(409);
+  });
+
+  it("doesn't let a PT choose a member plan", async () => {
+    useUsersTable(ddb, pt("pt_starter"));
+    const result = await applyBillingAction(pt("pt_starter"), "subscribe", { plan: "pro" }, NOW);
+    expect(result).toEqual({ status: 400, error: "Trainer accounts need a trainer plan." });
+  });
+
+  it("refuses the trial plans as a subscription", async () => {
+    useUsersTable(ddb, newUser());
+    expect((await applyBillingAction(newUser(), "subscribe", { plan: "pt_trial", paymentMethod: card }, NOW)).status).toBe(400);
+  });
+});
+
+describe("admins and bad actions (3.18)", () => {
+  it("admins don't need a plan", async () => {
+    const result = await applyBillingAction({ userId: "s1", role: "admin" }, "start_trial", {}, NOW);
+    expect(result).toEqual({ status: 400, error: "Admin accounts don't need a plan." });
   });
 
   it("rejects unknown actions", async () => {
@@ -267,9 +350,13 @@ describe("staff and bad actions (3.18)", () => {
 });
 
 describe("requireAccess (7.5)", () => {
-  it("lets active users and staff through", () => {
+  it("lets active users and admins through", () => {
     expect(requireAccess(paidUser("basic"))).toBeNull();
-    expect(requireAccess({ role: "pt" })).toBeNull();
+    expect(requireAccess({ role: "admin" })).toBeNull();
+  });
+
+  it("returns 402 for a PT with no plan", () => {
+    expect(requireAccess({ role: "pt" }).status).toBe(402);
   });
 
   it("returns 402 when there's no active plan", () => {
@@ -288,8 +375,8 @@ describe("refreshSubscription (3.10, 3.12–3.14, 3.17)", () => {
     expect(ddb.send).not.toHaveBeenCalled();
   });
 
-  it("leaves staff alone", async () => {
-    const user = { userId: "s1", role: "pt", subscription: due("basic").subscription };
+  it("leaves admins alone", async () => {
+    const user = { userId: "s1", role: "admin", subscription: due("basic").subscription };
     useUsersTable(ddb, user);
     expect(await refreshSubscription(user, NOW)).toBe(user);
     expect(ddb.send).not.toHaveBeenCalled();

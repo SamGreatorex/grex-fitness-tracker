@@ -193,13 +193,40 @@ those programmes (they'd need their own programmes built by a PT).
 
 ## Plans & billing (payments simulated)
 
-Members (not PTs/admins) need a plan, chosen at sign-up or on `/subscribe`:
+Everyone except admins needs a plan, chosen at sign-up or on `/subscribe`.
+Members:
 
 | Plan | Price | Programmes they build | Trainer & chat |
 |---|---|---|---|
 | Free trial | £0 for `NEXT_PUBLIC_TRIAL_DAYS` (12) days, once | 5 | — |
 | Basic | £2.99/month | 5, + packs of 5 for £20 one-off | — |
 | Pro | £10.99/month | unlimited | ✓ |
+
+Personal trainers sign up themselves — "I'm a personal trainer" at sign-up
+or on `/subscribe`. Starting the trainer trial or paying for a tier sets
+their role to `pt`. Tiers are priced by client count (prices include VAT;
+the other columns are rough monthly costs per PT, for reference):
+
+| Tier | Clients | Price | AWS | Card fee | VAT (20%) | Kept |
+|---|---|---|---|---|---|---|
+| Trainer free trial | 10 | £0 for 12 days, once | | | | |
+| Starter | 10 | £10 | ~£0.60 | £0.35 | £1.67 | ~£7.40 |
+| Growth | 25 | £19 | ~£1.05 | £0.49 | £3.17 | ~£14.30 |
+| Coach | 50 | £35 | ~£1.80 | £0.73 | £5.83 | ~£26.60 |
+| Studio | 100 | £59 | ~£3.30 | £1.09 | £9.83 | ~£44.80 |
+
+- The limit is checked whenever a client is taken on (Trainer mode, or an
+  admin assigning a PT). A PT can only choose a tier with room for the
+  clients they have; moving to a smaller tier happens at the end of the
+  paid month, and the smaller limit applies from the moment it's booked.
+- Trainer mode needs a live trainer plan. When a PT's plan ends they keep
+  their clients but can't manage them, and can still release clients (on
+  `/subscribe`) to fit a smaller tier.
+- PTs only see trainer plans. A member who chooses a trainer tier
+  becomes a PT straight away, and their member plan stops.
+- One free trial per account, member or trainer.
+- PTs who existed before trainer plans have no plan, so they're asked to
+  choose one on their next visit.
 
 The subscription lives on the user's row (`subscription`, `trialUsedAt`,
 `extraProgrammeSlots`, `payments`). There's no scheduler: it's rolled

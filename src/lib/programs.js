@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { GetCommand, QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLES } from "./dynamo";
 import { ROLES } from "./profile";
+import { accessFor } from "./billing";
 import { CARDIO_LIMITS, EXERCISE_TYPES, isCardio } from "./exerciseTypes";
 import { PROGRAM_LEADS, isTrainerLed } from "./programLead";
 import { slugify } from "./slugify";
@@ -23,8 +24,10 @@ import { LIFT_UNITS, kgToLb, lbToKg } from "./units";
 // their creator (or an admin) may edit or delete one, and nobody runs them.
 export const PROGRAM_MANAGER_ROLES = [ROLES.PT, ROLES.ADMIN];
 
+// A PT on a live trainer plan, or an admin. (A PT whose plan has lapsed
+// keeps their clients but can't manage them until they choose a plan.)
 export function isProgramManager(user) {
-  return !!user && PROGRAM_MANAGER_ROLES.includes(user.role);
+  return !!user && PROGRAM_MANAGER_ROLES.includes(user.role) && accessFor(user).canCoach;
 }
 
 // Whether `manager` may see and manage `targetUserId`'s programmes.

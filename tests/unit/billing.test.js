@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_KEYS, accessFor, formatPrice, isOwnBuild, isStaff } from "../../src/lib/billing";
+import { PLAN_KEYS, accessFor, formatPrice, isBillingExempt, isOwnBuild } from "../../src/lib/billing";
 
-// Test plan section 3 (what each plan allows) and 3.18 (staff don't pay).
+// Test plan section 3 (what each plan allows) and 3.18 (admins don't pay;
+// PTs pay for a trainer plan).
 
 const NOW = Date.parse("2026-06-15T12:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,11 +16,21 @@ const active = (plan, extra = {}) => ({
 });
 
 describe("accessFor", () => {
-  it("gives trainers and admins full access without a plan", () => {
-    for (const role of ["pt", "admin"]) {
-      const access = accessFor({ role }, NOW);
-      expect(access).toMatchObject({ staff: true, hasAccess: true, needsPlan: false, programmeLimit: null, canUseTrainer: true });
-    }
+  it("gives admins full access without a plan, and no client limit", () => {
+    const access = accessFor({ role: "admin" }, NOW);
+    expect(access).toMatchObject({
+      staff: true,
+      hasAccess: true,
+      needsPlan: false,
+      programmeLimit: null,
+      canUseTrainer: true,
+      canCoach: true,
+      clientLimit: null,
+    });
+  });
+
+  it("asks a PT with no plan to choose one", () => {
+    expect(accessFor({ role: "pt" }, NOW)).toMatchObject({ staff: false, hasAccess: false, needsPlan: true, canCoach: false, clientLimit: 0 });
   });
 
   it("asks a user with no subscription to choose a plan", () => {
@@ -74,12 +85,49 @@ describe("accessFor", () => {
   });
 });
 
-describe("isStaff", () => {
-  it("is true only for PTs and admins", () => {
-    expect(isStaff({ role: "pt" })).toBe(true);
-    expect(isStaff({ role: "admin" })).toBe(true);
-    expect(isStaff({ role: "basic" })).toBe(false);
-    expect(isStaff(null)).toBe(false);
+describe("trainer plans", () => {
+  it("lets a PT coach up to their tier's client limit", () => {
+    const limits = { pt_starter: 10, pt_growth: 25, pt_coach: 50, pt_studio: 100 };
+    for (const [plan, clientLimit] of Object.entries(limits)) {
+      expect(accessFor(active(plan, { role: "pt" }), NOW)).toMatchObject({
+        hasAccess: true,
+        canCoach: true,
+        clientLimit,
+        programmeLimit: null,
+        canUseTrainer: true,
+        canBuyPack: false,
+      });
+    }
+  });
+
+  it("gives the trainer trial 10 clients", () => {
+    const user = { role: "pt", subscription: { plan: "pt_trial", status: "trialing", trialEndsAt: future } };
+    expect(accessFor(user, NOW)).toMatchObject({ hasAccess: true, canCoach: true, clientLimit: 10 });
+  });
+
+  it("uses the smaller limit while a move to a smaller tier is scheduled", () => {
+    const user = active("pt_coach", { role: "pt" });
+    user.subscription.pendingPlan = "pt_growth";
+    expect(accessFor(user, NOW).clientLimit).toBe(25);
+  });
+
+  it("stops coaching when the plan ends, or for a PT on a member plan", () => {
+    const ended = { role: "pt", subscription: { plan: "pt_starter", status: "expired", currentPeriodEnd: past } };
+    expect(accessFor(ended, NOW).canCoach).toBe(false);
+    expect(accessFor(active("pro", { role: "pt" }), NOW)).toMatchObject({ hasAccess: true, canCoach: false, clientLimit: 0 });
+  });
+
+  it("doesn't let members coach", () => {
+    expect(accessFor(active("pro"), NOW)).toMatchObject({ canCoach: false, clientLimit: 0 });
+  });
+});
+
+describe("isBillingExempt", () => {
+  it("is true only for admins", () => {
+    expect(isBillingExempt({ role: "admin" })).toBe(true);
+    expect(isBillingExempt({ role: "pt" })).toBe(false);
+    expect(isBillingExempt({ role: "basic" })).toBe(false);
+    expect(isBillingExempt(null)).toBe(false);
   });
 });
 

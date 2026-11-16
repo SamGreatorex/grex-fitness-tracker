@@ -9,7 +9,7 @@ import AppHeader from "../../../components/AppHeader";
 import Avatar from "../../../components/Avatar";
 import Dropdown from "../../../components/Dropdown";
 import { BRAND_LABELS } from "../../../components/CardForm";
-import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, accessFor, formatPrice } from "../../../lib/billing";
+import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, accessFor, formatPrice, isTrainerPlan, isTrialPlan } from "../../../lib/billing";
 import styles from "./page.module.css";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -20,9 +20,10 @@ const PLAN_GROUPS = [
   { value: PLAN_KEYS.TRIAL, label: "Trial" },
   { value: PLAN_KEYS.BASIC, label: "Basic" },
   { value: PLAN_KEYS.PRO, label: "Pro" },
+  { value: "trainer", label: "Trainer plans" },
   { value: "ended", label: "Ended / unpaid" },
   { value: "none", label: "No plan" },
-  { value: "staff", label: "Staff" },
+  { value: "staff", label: "Admins" },
 ];
 
 function planGroup(u) {
@@ -31,6 +32,8 @@ function planGroup(u) {
   if (a.needsPlan) return "none";
   // A paid month awaiting renewal still counts as on its plan.
   if (!a.hasAccess && !(u.subscription.status === SUBSCRIPTION_STATUS.ACTIVE && !u.subscription.cancelAtPeriodEnd)) return "ended";
+  if (isTrialPlan(a.plan)) return PLAN_KEYS.TRIAL;
+  if (isTrainerPlan(a.plan)) return "trainer";
   return a.plan;
 }
 
@@ -39,20 +42,20 @@ function planGroup(u) {
 function planSummary(u) {
   const a = accessFor(u);
   const sub = u.subscription;
-  if (a.staff) return { badge: "Staff", tone: "muted", detail: "No plan needed" };
+  if (a.staff) return { badge: "Admin", tone: "muted", detail: "No plan needed" };
   if (!sub) return { badge: "No plan", tone: "muted", detail: "Hasn't chosen a plan yet" };
   const plan = PLANS[sub.plan];
   if (sub.status === SUBSCRIPTION_STATUS.PAST_DUE) return { badge: plan.name, tone: "bad", detail: `Payment failed ${fmt(sub.failedAt)}` };
   // Renewals happen on the member's next visit, so a paid month that's run
   // out (and wasn't cancelled) is due to renew, not over.
   if (!a.hasAccess && sub.status === SUBSCRIPTION_STATUS.ACTIVE && !sub.cancelAtPeriodEnd) {
-    return { badge: plan.name, tone: sub.plan === PLAN_KEYS.PRO ? "pro" : "basic", detail: `Renewal due since ${fmt(sub.currentPeriodEnd)} — renews on their next visit` };
+    return { badge: plan.name, tone: sub.plan === PLAN_KEYS.PRO || isTrainerPlan(sub.plan) ? "pro" : "basic", detail: `Renewal due since ${fmt(sub.currentPeriodEnd)} — renews on their next visit` };
   }
   if (!a.hasAccess) return { badge: plan.name, tone: "bad", detail: `Ended ${fmt(sub.endedAt ?? sub.trialEndsAt ?? sub.currentPeriodEnd)}` };
   if (sub.status === SUBSCRIPTION_STATUS.TRIALING) {
     return { badge: plan.name, tone: "trial", detail: `${a.trialDaysLeft} day${a.trialDaysLeft === 1 ? "" : "s"} left · ends ${fmt(sub.trialEndsAt)}` };
   }
-  const tone = sub.plan === PLAN_KEYS.PRO ? "pro" : "basic";
+  const tone = sub.plan === PLAN_KEYS.PRO || isTrainerPlan(sub.plan) ? "pro" : "basic";
   if (sub.cancelAtPeriodEnd) return { badge: plan.name, tone, detail: `Cancelled · access until ${fmt(sub.currentPeriodEnd)}` };
   if (sub.pendingPlan) return { badge: plan.name, tone, detail: `Moves to ${PLANS[sub.pendingPlan].name} on ${fmt(sub.currentPeriodEnd)}` };
   return { badge: plan.name, tone, detail: `Renews ${fmt(sub.currentPeriodEnd)} · ${formatPrice(plan.pricePence)}/month` };

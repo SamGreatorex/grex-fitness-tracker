@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { getRequestUser } from "../../../lib/users";
 import { listProgramsForOwner } from "../../../lib/programs";
 import { applyBillingAction, programmeAllowance } from "../../../lib/subscriptions";
-import { PLANS, PROGRAMME_PACK, TRIAL_DAYS, accessFor } from "../../../lib/billing";
+import { PLANS, PROGRAMME_PACK, TRIAL_DAYS, accessFor, audienceFor } from "../../../lib/billing";
+import { ROLES } from "../../../lib/profile";
+import { clientAllowance } from "../../../lib/trainerClients";
 import { withLogging } from "../../../lib/apiHandler";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
@@ -14,6 +16,11 @@ async function summary(user) {
   const programs = await listProgramsForOwner(user.userId);
   return {
     access: accessFor(user),
+    // "trainer" for PTs (who only see trainer plans), otherwise "member".
+    audience: audienceFor(user),
+    role: user.role,
+    // PTs: { limit, used } clients.
+    clients: user.role === ROLES.PT ? await clientAllowance(user) : null,
     subscription: user.subscription ?? null,
     trialUsed: !!user.trialUsedAt,
     programmes: programmeAllowance(user, programs),

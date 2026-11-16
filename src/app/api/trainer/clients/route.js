@@ -19,9 +19,13 @@ const CHECK_FIELDS = ["role", "subscription"];
 
 // For the signed-in PT (or admin acting as one):
 //   clients   — users assigned to them (ptUserId = their userId)
-//   available — users with no PT yet, who they can take on
+//   available — Pro members with no PT yet, who they can take on (empty
+//               unless their trainer plan is live)
+//   allowance — { limit, used }: clients their plan allows (null = no
+//               limit) and how many they have
 // Users assigned to any other PT are never returned. Admins also see
-// themselves, so they can be their own trainer; PTs never do.
+// themselves, so they can be their own trainer; PTs never do. A PT whose
+// plan has lapsed still gets their clients, so they can release some.
 export const GET = withLogging("GET /api/trainer/clients", async (request) => {
   const { user: trainer, denied } = await requireRole(request, PROGRAM_MANAGER_ROLES);
   if (denied) return denied;
@@ -29,6 +33,9 @@ export const GET = withLogging("GET /api/trainer/clients", async (request) => {
   const names = Object.fromEntries([...CLIENT_FIELDS, ...CHECK_FIELDS].map((f) => [`#${f}`, f]));
   const pick = (u) => Object.fromEntries(CLIENT_FIELDS.filter((f) => u[f] !== undefined).map((f) => [f, u[f]]));
   const skip = (u) => u.userId === trainer.userId && trainer.role !== ROLES.ADMIN;
+  // Other trainers and admins aren't anyone's clients.
+  const isStaffRole = (u) => u.userId !== trainer.userId && (u.role === ROLES.PT || u.role === ROLES.ADMIN);
+  const access = accessFor(trainer);
 
   // Their clients, straight from PtIndex.
   const clients = [];
@@ -51,23 +58,30 @@ export const GET = withLogging("GET /api/trainer/clients", async (request) => {
 
   // Unassigned users aren't in PtIndex (it's sparse), so these still need a scan.
   const available = [];
-  do {
-    const page = await ddb.send(
-      new ScanCommand({
-        TableName: TABLES.users,
-        FilterExpression: "attribute_not_exists(#ptUserId)",
-        ProjectionExpression: Object.keys(names).join(", "),
-        ExpressionAttributeNames: names,
-        ExclusiveStartKey,
-      })
-    );
-    for (const u of page.Items ?? []) {
-      // A personal trainer comes with the Pro plan — only Pro users can be taken on.
-      if (!skip(u) && accessFor(u).canUseTrainer) available.push(pick(u));
-    }
-    ExclusiveStartKey = page.LastEvaluatedKey;
-  } while (ExclusiveStartKey);
+  if (access.canCoach) {
+    do {
+      const page = await ddb.send(
+        new ScanCommand({
+          TableName: TABLES.users,
+          FilterExpression: "attribute_not_exists(#ptUserId)",
+          ProjectionExpression: Object.keys(names).join(", "),
+          ExpressionAttributeNames: names,
+          ExclusiveStartKey,
+        })
+      );
+      for (const u of page.Items ?? []) {
+        // A personal trainer comes with the Pro plan — only Pro users can be taken on.
+        if (!skip(u) && !isStaffRole(u) && accessFor(u).canUseTrainer) available.push(pick(u));
+      }
+      ExclusiveStartKey = page.LastEvaluatedKey;
+    } while (ExclusiveStartKey);
+  }
 
   const byName = (a, b) => (a.name || a.email || "").localeCompare(b.name || b.email || "");
-  return NextResponse.json({ clients: clients.sort(byName), available: available.sort(byName) });
+  return NextResponse.json({
+    clients: clients.sort(byName),
+    available: available.sort(byName),
+    allowance: { limit: access.clientLimit, used: clients.length },
+    canCoach: access.canCoach,
+  });
 });

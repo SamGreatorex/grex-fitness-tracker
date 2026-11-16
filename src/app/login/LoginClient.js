@@ -14,21 +14,20 @@ import {
 import { useAuth } from "../../components/AuthProvider";
 import PasswordRequirements from "../../components/PasswordRequirements";
 import { meetsPasswordRules, passwordErrorMessage } from "../../lib/password";
-import PlanPicker from "../../components/PlanPicker";
-import { safeRedirect } from "../../lib/loginRedirect";
-import { PLANS, PLAN_KEYS, TRIAL_DAYS, formatPrice } from "../../lib/billing";
+import PlanPicker, { AudienceSwitch } from "../../components/PlanPicker";
+import { SIGNUP_PLAN_KEY, safeRedirect } from "../../lib/loginRedirect";
+import { AUDIENCES, PLANS, PLAN_KEYS, TRIAL_DAYS, TRIAL_PLAN, formatPrice, isTrialPlan } from "../../lib/billing";
 import styles from "./login.module.css";
 
-const SIGNUP_PLAN_KEY = "f4tf.signupPlan";
 
-// Where to go once signed in: a plan picked at sign-up goes to its checkout
-// first; otherwise wherever they were heading.
+// Where to go once signed in: a plan picked at sign-up goes straight on to
+// finishing it (no choosing again); otherwise wherever they were heading.
+// Only reads the saved plan — /subscribe clears it once it's used — so it
+// gives the same answer however many times it's called (both the sign-in
+// handler and the signed-in effect below call it).
 function afterSignIn(redirectTo) {
   const plan = sessionStorage.getItem(SIGNUP_PLAN_KEY);
-  if (plan) {
-    sessionStorage.removeItem(SIGNUP_PLAN_KEY);
-    return `/subscribe?plan=${encodeURIComponent(plan)}`;
-  }
+  if (plan) return `/subscribe?plan=${encodeURIComponent(plan)}&from=signup`;
   return redirectTo;
 }
 
@@ -50,6 +49,7 @@ export default function LoginClient() {
   // they're signed in (paying needs an account). Kept in sessionStorage too,
   // so it survives confirming the email and signing in separately.
   const [signupPlan, setSignupPlan] = useState(PLAN_KEYS.TRIAL);
+  const signupAudience = PLANS[signupPlan].audience;
   const [needsConfirm, setNeedsConfirm] = useState(false);
   const [confirmCode, setConfirmCode] = useState("");
 
@@ -450,11 +450,13 @@ export default function LoginClient() {
                 <form onSubmit={handleSignUp} className={styles.form}>
                   <div className={styles.field}>
                     <span className={styles.label}>Choose your plan</span>
-                    <PlanPicker compact name="signup-plan" selected={signupPlan} onSelect={setSignupPlan} />
+                    <AudienceSwitch audience={signupAudience} onChange={(a) => setSignupPlan(TRIAL_PLAN[a])} />
+                    <PlanPicker compact name="signup-plan" audience={signupAudience} selected={signupPlan} onSelect={setSignupPlan} />
                     <span className={styles.planHint}>
-                      {signupPlan === PLAN_KEYS.TRIAL
+                      {isTrialPlan(signupPlan)
                         ? "No card needed. You'll pick a monthly plan when the trial ends."
                         : "You'll add your card after confirming your email."}
+                      {signupAudience === AUDIENCES.TRAINER && " You'll get Trainer mode to take on clients and build their programmes."}
                     </span>
                   </div>
                   <label className={styles.field}>
@@ -473,7 +475,7 @@ export default function LoginClient() {
                   <button type="submit" disabled={busy} className={styles.button}>
                     {busy
                       ? "Creating account…"
-                      : signupPlan === PLAN_KEYS.TRIAL
+                      : isTrialPlan(signupPlan)
                         ? "Sign up & start free trial"
                         : `Sign up for ${PLANS[signupPlan].name} — ${formatPrice(PLANS[signupPlan].pricePence)}/month`}
                   </button>

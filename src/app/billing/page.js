@@ -9,7 +9,7 @@ import AppHeader from "../../components/AppHeader";
 import CardForm, { BRAND_LABELS } from "../../components/CardForm";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import { useBilling } from "../../lib/useBilling";
-import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, formatPrice } from "../../lib/billing";
+import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, formatPrice, isTrialPlan } from "../../lib/billing";
 import styles from "./billing.module.css";
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -91,7 +91,7 @@ export default function BillingPage() {
         {!data ? (
           <p className={styles.muted}>{loadError || "Loading…"}</p>
         ) : access.staff ? (
-          <p className={styles.muted}>Trainer and admin accounts have full access without a plan.</p>
+          <p className={styles.muted}>Admin accounts have full access without a plan.</p>
         ) : (
           <>
             {message && <p className={styles.success}>{message}</p>}
@@ -126,6 +126,21 @@ export default function BillingPage() {
                 </div>
               )}
             </section>
+
+            {data.clients && (
+              <section className={styles.card}>
+                <p className={styles.label}>Clients</p>
+                <p className={styles.planName}>
+                  {data.clients.used}
+                  <span className={styles.price}> of {data.clients.limit}</span>
+                </p>
+                {access.canCoach && data.clients.used >= data.clients.limit && (
+                  <p className={styles.muted}>
+                    Your plan is full. <Link href="/subscribe?next=/billing">Move to a bigger plan</Link> to take on more clients.
+                  </p>
+                )}
+              </section>
+            )}
 
             <section className={styles.card}>
               <p className={styles.label}>Programmes you&apos;ve built</p>
@@ -163,7 +178,7 @@ export default function BillingPage() {
               )}
             </section>
 
-            {sub && sub.plan !== PLAN_KEYS.TRIAL && (
+            {sub && !isTrialPlan(sub.plan) && (
               <section className={styles.card}>
                 <p className={styles.label}>Card</p>
                 {card ? (
@@ -242,6 +257,9 @@ export default function BillingPage() {
             that you&apos;ll need to choose a plan to keep using the app.
           </p>
           {sub.plan === PLAN_KEYS.PRO && <p>Your trainer and chat end when Pro does.</p>}
+          {plan.clientLimit != null && (
+            <p>Trainer mode closes then. Your clients stay with you, ready for when you choose a plan again.</p>
+          )}
         </ConfirmDialog>
       )}
     </>

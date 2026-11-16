@@ -17,3 +17,8 @@ export function loginHref(path) {
   if (target === "/" || target === "/login" || target.startsWith("/login?")) return "/login";
   return `/login?redirect=${encodeURIComponent(target)}`;
 }
+
+// The plan picked on the sign-up form (sessionStorage), kept until
+// /subscribe has used it — so confirming the email and signing in don't
+// lose it, and the new user isn't asked to choose again.
+export const SIGNUP_PLAN_KEY = "f4tf.signupPlan";

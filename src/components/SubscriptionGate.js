@@ -12,7 +12,7 @@ const OPEN_PATHS = ["/subscribe", "/billing", "/settings", "/login"];
 
 // Mounted once in the root layout. A signed-in user with no active plan —
 // never chosen one, trial over, cancelled plan ended, or a renewal failed —
-// is sent to /subscribe from anywhere else in the app. Trainers and admins
+// is sent to /subscribe from anywhere else in the app. Admins
 // are never sent. (The API enforces the same rules; this just takes them
 // to the right place instead of a page of errors.)
 export default function SubscriptionGate() {

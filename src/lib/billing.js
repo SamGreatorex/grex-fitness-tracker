@@ -15,11 +15,35 @@ export const TRIAL_DAYS = (() => {
   return Number.isInteger(n) && n > 0 && n <= 365 ? n : 12;
 })();
 
-export const PLAN_KEYS = { TRIAL: "trial", BASIC: "basic", PRO: "pro" };
+export const PLAN_KEYS = {
+  TRIAL: "trial",
+  BASIC: "basic",
+  PRO: "pro",
+  // Personal trainer plans: priced by how many clients they may have.
+  PT_TRIAL: "pt_trial",
+  PT_STARTER: "pt_starter",
+  PT_GROWTH: "pt_growth",
+  PT_COACH: "pt_coach",
+  PT_STUDIO: "pt_studio",
+};
 
+// Who a plan is for. Choosing a trainer plan makes the account a PT.
+export const AUDIENCES = { MEMBER: "member", TRAINER: "trainer" };
+
+const trainerFeatures = (clients) => [
+  `Up to ${clients} clients`,
+  "Build programmes and templates for your clients",
+  "Track their progress and chat with them",
+  "Full use of the app yourself",
+];
+
+// Prices include VAT. `clientLimit`: how many clients a PT may have (trainer
+// plans only). `trainer` (member plans): may have a PT; trainer plans set it
+// too, as PTs get everything Pro has.
 export const PLANS = {
   [PLAN_KEYS.TRIAL]: {
     key: PLAN_KEYS.TRIAL,
+    audience: AUDIENCES.MEMBER,
     name: "Free trial",
     pricePence: 0,
     interval: null,
@@ -29,6 +53,7 @@ export const PLANS = {
   },
   [PLAN_KEYS.BASIC]: {
     key: PLAN_KEYS.BASIC,
+    audience: AUDIENCES.MEMBER,
     name: "Basic",
     pricePence: 299,
     interval: "month",
@@ -38,6 +63,7 @@ export const PLANS = {
   },
   [PLAN_KEYS.PRO]: {
     key: PLAN_KEYS.PRO,
+    audience: AUDIENCES.MEMBER,
     name: "Pro",
     pricePence: 1099,
     interval: "month",
@@ -45,7 +71,78 @@ export const PLANS = {
     trainer: true,
     features: ["Full access to the app", "Unlimited programmes", "Your own personal trainer", "Chat with your trainer"],
   },
+  [PLAN_KEYS.PT_TRIAL]: {
+    key: PLAN_KEYS.PT_TRIAL,
+    audience: AUDIENCES.TRAINER,
+    name: "Trainer free trial",
+    pricePence: 0,
+    interval: null,
+    programmeLimit: null,
+    trainer: true,
+    clientLimit: 10,
+    features: [`Everything in Starter for ${TRIAL_DAYS} days`, "Up to 10 clients", "No card needed"],
+  },
+  [PLAN_KEYS.PT_STARTER]: {
+    key: PLAN_KEYS.PT_STARTER,
+    audience: AUDIENCES.TRAINER,
+    name: "Starter",
+    pricePence: 1000,
+    interval: "month",
+    programmeLimit: null,
+    trainer: true,
+    clientLimit: 10,
+    features: trainerFeatures(10),
+  },
+  [PLAN_KEYS.PT_GROWTH]: {
+    key: PLAN_KEYS.PT_GROWTH,
+    audience: AUDIENCES.TRAINER,
+    name: "Growth",
+    pricePence: 1900,
+    interval: "month",
+    programmeLimit: null,
+    trainer: true,
+    clientLimit: 25,
+    features: trainerFeatures(25),
+  },
+  [PLAN_KEYS.PT_COACH]: {
+    key: PLAN_KEYS.PT_COACH,
+    audience: AUDIENCES.TRAINER,
+    name: "Coach",
+    pricePence: 3500,
+    interval: "month",
+    programmeLimit: null,
+    trainer: true,
+    clientLimit: 50,
+    features: trainerFeatures(50),
+  },
+  [PLAN_KEYS.PT_STUDIO]: {
+    key: PLAN_KEYS.PT_STUDIO,
+    audience: AUDIENCES.TRAINER,
+    name: "Studio",
+    pricePence: 5900,
+    interval: "month",
+    programmeLimit: null,
+    trainer: true,
+    clientLimit: 100,
+    features: trainerFeatures(100),
+  },
 };
+
+// Each audience's plans, in the order they're offered (trial first).
+export const PLAN_ORDER = {
+  [AUDIENCES.MEMBER]: [PLAN_KEYS.TRIAL, PLAN_KEYS.BASIC, PLAN_KEYS.PRO],
+  [AUDIENCES.TRAINER]: [PLAN_KEYS.PT_TRIAL, PLAN_KEYS.PT_STARTER, PLAN_KEYS.PT_GROWTH, PLAN_KEYS.PT_COACH, PLAN_KEYS.PT_STUDIO],
+};
+
+export const TRIAL_PLAN = { [AUDIENCES.MEMBER]: PLAN_KEYS.TRIAL, [AUDIENCES.TRAINER]: PLAN_KEYS.PT_TRIAL };
+
+export const isTrainerPlan = (key) => PLANS[key]?.audience === AUDIENCES.TRAINER;
+export const isTrialPlan = (key) => PLANS[key]?.pricePence === 0;
+
+// Which plans `user` chooses from: PTs only ever have trainer plans.
+export function audienceFor(user) {
+  return user?.role === ROLES.PT ? AUDIENCES.TRAINER : AUDIENCES.MEMBER;
+}
 
 // One-off top-up for Basic: 5 more programmes.
 export const PROGRAMME_PACK = { pricePence: 2000, programmes: 5, name: "5 extra programmes" };
@@ -61,9 +158,10 @@ export function formatPrice(pence) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: CURRENCY }).format(pence / 100);
 }
 
-// PTs and admins run the service — billing doesn't apply to them.
-export function isStaff(user) {
-  return user?.role === ROLES.PT || user?.role === ROLES.ADMIN;
+// Admins run the service — billing doesn't apply to them. (PTs pay for a
+// trainer plan.)
+export function isBillingExempt(user) {
+  return user?.role === ROLES.ADMIN;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -73,18 +171,43 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 //   needsPlan      — has never chosen one
 //   plan / status  — their subscription's plan key and status
 //   programmeLimit — how many programmes they may build themselves (null = unlimited)
-//   canUseTrainer  — may have a PT and chat with them (Pro)
+//   canUseTrainer  — may have a PT and chat with them (Pro, and PTs)
 //   canBuyPack     — may buy the 5-programme top-up (Basic)
+//   canCoach       — may use Trainer mode: a PT on a live trainer plan (or an admin)
+//   clientLimit    — how many clients they may have (null = unlimited; 0 = none).
+//                    During a scheduled move to a smaller tier, the smaller limit.
 //   trialDaysLeft, endsAt — for display
 // The server also rolls subscriptions forward (renewals, expiry) before
 // this is checked — see refreshSubscription in src/lib/subscriptions.js.
 export function accessFor(user, now = Date.now()) {
-  if (isStaff(user)) {
-    return { staff: true, hasAccess: true, needsPlan: false, plan: null, status: null, programmeLimit: null, canUseTrainer: true, canBuyPack: false };
+  if (isBillingExempt(user)) {
+    return {
+      staff: true,
+      hasAccess: true,
+      needsPlan: false,
+      plan: null,
+      status: null,
+      programmeLimit: null,
+      canUseTrainer: true,
+      canBuyPack: false,
+      canCoach: true,
+      clientLimit: null,
+    };
   }
   const sub = user?.subscription;
   if (!sub) {
-    return { staff: false, hasAccess: false, needsPlan: true, plan: null, status: null, programmeLimit: 0, canUseTrainer: false, canBuyPack: false };
+    return {
+      staff: false,
+      hasAccess: false,
+      needsPlan: true,
+      plan: null,
+      status: null,
+      programmeLimit: 0,
+      canUseTrainer: false,
+      canBuyPack: false,
+      canCoach: false,
+      clientLimit: 0,
+    };
   }
   const plan = PLANS[sub.plan] ?? PLANS[PLAN_KEYS.BASIC];
   const endsAt = sub.status === SUBSCRIPTION_STATUS.TRIALING ? sub.trialEndsAt : sub.currentPeriodEnd;
@@ -93,6 +216,9 @@ export function accessFor(user, now = Date.now()) {
     !!endsAt &&
     new Date(endsAt).getTime() > now;
   const extra = plan.key === PLAN_KEYS.BASIC ? user.extraProgrammeSlots ?? 0 : 0;
+  const coaching = plan.audience === AUDIENCES.TRAINER;
+  const pending = PLANS[sub.pendingPlan];
+  const clientLimit = coaching ? Math.min(plan.clientLimit, pending?.clientLimit ?? Infinity) : 0;
   return {
     staff: false,
     hasAccess: live,
@@ -102,6 +228,8 @@ export function accessFor(user, now = Date.now()) {
     programmeLimit: plan.programmeLimit == null ? null : plan.programmeLimit + extra,
     canUseTrainer: live && plan.trainer,
     canBuyPack: live && plan.key === PLAN_KEYS.BASIC,
+    canCoach: live && coaching && user.role === ROLES.PT,
+    clientLimit,
     endsAt: endsAt ?? null,
     trialDaysLeft:
       sub.status === SUBSCRIPTION_STATUS.TRIALING && endsAt ? Math.max(0, Math.ceil((new Date(endsAt).getTime() - now) / DAY_MS)) : null,

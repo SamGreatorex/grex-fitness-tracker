@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLES } from "../../../../../../lib/dynamo";
-import { requireRole } from "../../../../../../lib/users";
-import { PROGRAM_MANAGER_ROLES, canManageUser, listProgramsForOwner } from "../../../../../../lib/programs";
+import { requireTrainer } from "../../../../../../lib/users";
+import { canManageUser, listProgramsForOwner } from "../../../../../../lib/programs";
 import { withLogging } from "../../../../../../lib/apiHandler";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
@@ -32,7 +32,7 @@ async function queryAllForUser(table, userId) {
 // (where they are in each), logged workouts, and body measurements. Only
 // for the client's own PT (or an admin) — anyone else gets "not found".
 export const GET = withLogging("GET /api/trainer/clients/[userId]/progress", async (request, { params }) => {
-  const { user: trainer, denied } = await requireRole(request, PROGRAM_MANAGER_ROLES);
+  const { user: trainer, denied } = await requireTrainer(request);
   if (denied) return denied;
 
   const { userId } = await params;

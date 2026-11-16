@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { accessFor } from "../../../../../lib/billing";
 import { ddb, TABLES } from "../../../../../lib/dynamo";
-import { requireRole } from "../../../../../lib/users";
+import { requireRole, requireTrainer } from "../../../../../lib/users";
+import { checkRoomForClient } from "../../../../../lib/trainerClients";
 import { PROGRAM_MANAGER_ROLES } from "../../../../../lib/programs";
 import { ROLES } from "../../../../../lib/profile";
 import { withLogging } from "../../../../../lib/apiHandler";
@@ -14,10 +15,11 @@ export const dynamic = "force-dynamic";
 
 const CONFLICT = "This user already has a PT or doesn't exist.";
 
-// Take on an unassigned user as a client. Conditional, so if two PTs click
-// at the same moment only one gets them.
+// Take on an unassigned user as a client — if the PT's plan has room for
+// another. Conditional, so if two PTs click at the same moment only one
+// gets them.
 export const POST = withLogging("POST /api/trainer/clients/[userId]", async (request, { params }) => {
-  const { user: trainer, denied } = await requireRole(request, PROGRAM_MANAGER_ROLES);
+  const { user: trainer, denied } = await requireTrainer(request);
   if (denied) return denied;
 
   const { userId } = await params;
@@ -31,6 +33,8 @@ export const POST = withLogging("POST /api/trainer/clients/[userId]", async (req
   if (client && !accessFor(client).canUseTrainer) {
     return NextResponse.json({ error: "This user isn't on the Pro plan, so they can't have a trainer." }, { status: 400 });
   }
+  const full = await checkRoomForClient(trainer);
+  if (full) return full;
 
   try {
     await ddb.send(
@@ -52,7 +56,8 @@ export const POST = withLogging("POST /api/trainer/clients/[userId]", async (req
 });
 
 // Release one of your own clients back to the unassigned pool. Their
-// programmes stay theirs.
+// programmes stay theirs. Allowed without a live plan, so a PT can get
+// under a smaller plan's client limit.
 export const DELETE = withLogging("DELETE /api/trainer/clients/[userId]", async (request, { params }) => {
   const { user: trainer, denied } = await requireRole(request, PROGRAM_MANAGER_ROLES);
   if (denied) return denied;

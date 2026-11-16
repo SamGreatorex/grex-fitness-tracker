@@ -2,17 +2,22 @@ import { NextResponse } from "next/server";
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLES } from "./dynamo";
 import {
+  AUDIENCES,
   PLANS,
-  PLAN_KEYS,
   PROGRAMME_PACK,
   SUBSCRIPTION_STATUS,
   TRIAL_DAYS,
+  TRIAL_PLAN,
   accessFor,
+  audienceFor,
   formatPrice,
+  isBillingExempt,
   isOwnBuild,
-  isStaff,
+  isTrainerPlan,
 } from "./billing";
 import { chargeCard, cleanPaymentMethod } from "./payments";
+import { ROLES } from "./profile";
+import { countClientsOf } from "./trainerClients";
 
 // Subscriptions live on the user's row in the users table:
 //   subscription: { plan, status, startedAt, trialEndsAt?, currentPeriodStart?,
@@ -23,6 +28,7 @@ import { chargeCard, cleanPaymentMethod } from "./payments";
 //   payments             — every (simulated) charge, newest last
 //   billingVersion       — bumped on every billing write, so two requests
 //                          can't both renew (and charge) the same month
+//   role                 — set to "pt" when they choose a trainer plan
 //
 // There's no scheduler: subscriptions are rolled forward lazily, whenever
 // the user next makes a request (getRequestUser calls refreshSubscription).
@@ -44,13 +50,13 @@ export function addMonths(iso, n) {
 
 // Writes billing changes for `user` — only if nobody else has since
 // (billingVersion). `changes`: { subscription?, payments? (to append),
-// extraProgrammeSlots?, trialUsedAt?, releaseTrainer? }. Returns the
+// extraProgrammeSlots?, trialUsedAt?, role?, releaseTrainer? }. Returns the
 // updated row, or null if another write won the race.
 async function saveBilling(user, changes) {
   const names = { "#v": "billingVersion", "#u": "updatedAt" };
   const values = { ":next": (user.billingVersion ?? 0) + 1, ":now": new Date().toISOString() };
   const sets = ["#v = :next", "#u = :now"];
-  for (const key of ["subscription", "extraProgrammeSlots", "trialUsedAt"]) {
+  for (const key of ["subscription", "extraProgrammeSlots", "trialUsedAt", "role"]) {
     if (changes[key] === undefined) continue;
     names[`#${key}`] = key;
     values[`:${key}`] = changes[key];
@@ -100,7 +106,7 @@ function shouldReleaseTrainer(user) {
 // renewal leaves it past due (no access until the card is updated).
 // Returns the (possibly updated) user row.
 export async function refreshSubscription(user, now = Date.now()) {
-  if (!user || isStaff(user) || !user.subscription) return user;
+  if (!user || isBillingExempt(user) || !user.subscription) return user;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const sub = { ...user.subscription };
@@ -173,19 +179,26 @@ const fail = (status, error) => ({ status, error });
 
 // Applies a billing action for `user` and saves it. Returns { user } (the
 // updated row) or { status, error }. Actions:
-//   start_trial
-//   subscribe       { plan: "basic" | "pro", paymentMethod? } — new, renew,
-//                   upgrade (immediate, full month), downgrade (Pro → Basic,
-//                   at the end of the paid month) or undo a cancellation
+//   start_trial     { audience? } — "trainer" for the trainer trial (makes
+//                   them a PT); PTs always get the trainer trial
+//   subscribe       { plan, paymentMethod? } — any paid plan: new, renew,
+//                   upgrade (immediate, full month), downgrade (a cheaper plan
+//                   of the same kind, at the end of the paid month) or undo
+//                   a cancellation. A trainer plan makes them a PT; PTs can
+//                   only choose trainer plans, and never one with room for
+//                   fewer clients than they have.
 //   cancel          — paid plan ends at the end of the paid month
 //   resume          — undo cancel / a scheduled downgrade
 //   update_card     { paymentMethod } — retries a failed renewal straight away
 //   buy_pack        { paymentMethod? } — 5 more programmes (Basic)
 export async function applyBillingAction(user, action, body = {}, now = Date.now()) {
-  if (isStaff(user)) return fail(400, "Trainer and admin accounts don't need a plan.");
+  if (isBillingExempt(user)) return fail(400, "Admin accounts don't need a plan.");
+
+  // Choosing a trainer plan is checked against how many clients they have.
+  const clientCount = action === "subscribe" && isTrainerPlan(body.plan) && user.role === ROLES.PT ? await countClientsOf(user.userId) : 0;
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const result = planAction(user, action, body, now);
+    const result = planAction(user, action, body, now, clientCount);
     if (result.error) {
       // A declined card is still recorded in their payment history.
       if (result.changes) await saveBilling(user, result.changes);
@@ -200,7 +213,7 @@ export async function applyBillingAction(user, action, body = {}, now = Date.now
 
 // Works out what an action changes, without saving. { changes, message } or
 // { status, error }.
-function planAction(user, action, body, now) {
+function planAction(user, action, body, now, clientCount = 0) {
   const nowIso = new Date(now).toISOString();
   const sub = user.subscription ? { ...user.subscription } : null;
   const access = accessFor(user, now);
@@ -236,46 +249,65 @@ function planAction(user, action, body, now) {
     case "start_trial": {
       if (live) return fail(409, "You already have a plan.");
       if (user.trialUsedAt) return fail(409, "You've already had your free trial — choose a monthly plan to continue.");
+      const asTrainer = user.role === ROLES.PT || body.audience === AUDIENCES.TRAINER;
+      const planKey = TRIAL_PLAN[asTrainer ? AUDIENCES.TRAINER : AUDIENCES.MEMBER];
       return {
         changes: withTrainerCheck({
           trialUsedAt: nowIso,
+          ...(asTrainer && user.role !== ROLES.PT && { role: ROLES.PT }),
           subscription: {
-            plan: PLAN_KEYS.TRIAL,
+            plan: planKey,
             status: SUBSCRIPTION_STATUS.TRIALING,
             startedAt: nowIso,
             trialEndsAt: new Date(now + TRIAL_DAYS * DAY_MS).toISOString(),
           },
         }),
-        message: `Your ${TRIAL_DAYS}-day free trial has started.`,
+        message: asTrainer
+          ? `Your ${TRIAL_DAYS}-day trainer trial has started — you can take on up to ${PLANS[planKey].clientLimit} clients.`
+          : `Your ${TRIAL_DAYS}-day free trial has started.`,
       };
     }
 
     case "subscribe": {
       const target = body.plan;
-      if (target !== PLAN_KEYS.BASIC && target !== PLAN_KEYS.PRO) return fail(400, "Choose the Basic or Pro plan.");
+      const plan = PLANS[target];
+      if (!plan || plan.pricePence === 0) return fail(400, "Choose a monthly plan.");
+      if (audienceFor(user) === AUDIENCES.TRAINER && plan.audience !== AUDIENCES.TRAINER) {
+        return fail(400, "Trainer accounts need a trainer plan.");
+      }
+      if (plan.audience === AUDIENCES.TRAINER && clientCount > plan.clientLimit) {
+        return fail(
+          409,
+          `${plan.name} allows up to ${plan.clientLimit} clients and you have ${clientCount}. ` +
+            `Release ${clientCount - plan.clientLimit} first, or choose a bigger plan.`
+        );
+      }
+      const becomesTrainer = plan.audience === AUDIENCES.TRAINER && user.role !== ROLES.PT ? { role: ROLES.PT } : {};
       const paidAndLive = live && sub.status === SUBSCRIPTION_STATUS.ACTIVE;
+      const current = paidAndLive ? PLANS[sub.plan] : null;
 
-      if (paidAndLive && sub.plan === target) {
+      if (current?.key === target) {
         if (sub.cancelAtPeriodEnd || sub.pendingPlan) {
           delete sub.pendingPlan;
-          return { changes: { subscription: { ...sub, cancelAtPeriodEnd: false } }, message: `You're staying on ${PLANS[target].name}.` };
+          return { changes: { subscription: { ...sub, cancelAtPeriodEnd: false } }, message: `You're staying on ${plan.name}.` };
         }
-        return fail(409, `You're already on ${PLANS[target].name}.`);
+        return fail(409, `You're already on ${plan.name}.`);
       }
-      // Pro → Basic: keep Pro until the paid month ends, then switch.
-      if (paidAndLive && sub.plan === PLAN_KEYS.PRO && target === PLAN_KEYS.BASIC) {
+      // A cheaper plan of the same kind: keep the current one until the
+      // paid month ends, then switch.
+      if (current && current.audience === plan.audience && plan.pricePence < current.pricePence) {
         return {
-          changes: { subscription: { ...sub, pendingPlan: PLAN_KEYS.BASIC, cancelAtPeriodEnd: false } },
-          message: `You'll move to Basic on ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")} — Pro stays until then.`,
+          changes: { subscription: { ...sub, pendingPlan: target, cancelAtPeriodEnd: false } },
+          message: `You'll move to ${plan.name} on ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")} — ${current.name} stays until then.`,
         };
       }
-      // New, after a trial, after it ended, or upgrading: charge now, new month.
+      // New, after a trial, after it ended, upgrading, or changing kind
+      // (member → trainer): charge now, new month.
       if (!card) return fail(400, "Add a card to subscribe.");
-      const plan = PLANS[target];
       const { payment, failed } = take(plan.pricePence, `${plan.name} plan — first month`);
       if (failed) return failed;
       return {
-        changes: withTrainerCheck({ subscription: startPaid(target), payments: [payment] }),
+        changes: withTrainerCheck({ ...becomesTrainer, subscription: startPaid(target), payments: [payment] }),
         message: `You're on ${plan.name} — ${formatPrice(plan.pricePence)} a month.`,
       };
     }

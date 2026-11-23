@@ -12,6 +12,7 @@ import {
   audienceFor,
   formatPrice,
   isBillingExempt,
+  isInPerson,
   isOwnBuild,
   isTrainerPlan,
 } from "./billing";
@@ -107,6 +108,9 @@ function shouldReleaseTrainer(user) {
 // Returns the (possibly updated) user row.
 export async function refreshSubscription(user, now = Date.now()) {
   if (!user || isBillingExempt(user) || !user.subscription) return user;
+  // An in-person client's plan never renews or ends by date — it lasts
+  // while their PT has them (accessFor).
+  if (isInPerson(user.subscription.plan)) return user;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const sub = { ...user.subscription };
@@ -255,6 +259,8 @@ function planAction(user, action, body, now, clientCount = 0) {
         changes: withTrainerCheck({
           trialUsedAt: nowIso,
           ...(asTrainer && user.role !== ROLES.PT && { role: ROLES.PT }),
+          // An in-person client starting a trial of their own is a member now.
+          ...(!asTrainer && user.role === ROLES.CLIENT && { role: ROLES.BASIC }),
           subscription: {
             plan: planKey,
             status: SUBSCRIPTION_STATUS.TRIALING,
@@ -282,7 +288,14 @@ function planAction(user, action, body, now, clientCount = 0) {
             `Release ${clientCount - plan.clientLimit} first, or choose a bigger plan.`
         );
       }
-      const becomesTrainer = plan.audience === AUDIENCES.TRAINER && user.role !== ROLES.PT ? { role: ROLES.PT } : {};
+      // A trainer plan makes them a PT; an in-person client choosing a member
+      // plan of their own becomes a member.
+      const becomesTrainer =
+        plan.audience === AUDIENCES.TRAINER && user.role !== ROLES.PT
+          ? { role: ROLES.PT }
+          : plan.audience === AUDIENCES.MEMBER && user.role === ROLES.CLIENT
+            ? { role: ROLES.BASIC }
+            : {};
       const paidAndLive = live && sub.status === SUBSCRIPTION_STATUS.ACTIVE;
       const current = paidAndLive ? PLANS[sub.plan] : null;
 
@@ -313,7 +326,7 @@ function planAction(user, action, body, now, clientCount = 0) {
     }
 
     case "cancel": {
-      if (!live || sub.status !== SUBSCRIPTION_STATUS.ACTIVE) return fail(400, "There's no paid plan to cancel.");
+      if (!live || sub.status !== SUBSCRIPTION_STATUS.ACTIVE || isInPerson(sub.plan)) return fail(400, "There's no paid plan to cancel.");
       delete sub.pendingPlan;
       return {
         changes: { subscription: { ...sub, cancelAtPeriodEnd: true } },
@@ -322,7 +335,7 @@ function planAction(user, action, body, now, clientCount = 0) {
     }
 
     case "resume": {
-      if (!live || sub.status !== SUBSCRIPTION_STATUS.ACTIVE) return fail(400, "There's nothing to resume.");
+      if (!live || sub.status !== SUBSCRIPTION_STATUS.ACTIVE || isInPerson(sub.plan)) return fail(400, "There's nothing to resume.");
       delete sub.pendingPlan;
       return { changes: { subscription: { ...sub, cancelAtPeriodEnd: false } }, message: "Your plan will carry on renewing." };
     }

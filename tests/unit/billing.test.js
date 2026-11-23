@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_KEYS, accessFor, formatPrice, isBillingExempt, isOwnBuild } from "../../src/lib/billing";
+import { PLAN_KEYS, accessFor, formatPrice, isBillingExempt, isOwnBuild, isTrialPlan } from "../../src/lib/billing";
 
 // Test plan section 3 (what each plan allows) and 3.18 (admins don't pay;
 // PTs pay for a trainer plan).
@@ -119,6 +119,47 @@ describe("trainer plans", () => {
 
   it("doesn't let members coach", () => {
     expect(accessFor(active("pro"), NOW)).toMatchObject({ canCoach: false, clientLimit: 0 });
+  });
+});
+
+describe("in-person clients", () => {
+  const inPerson = (extra = {}) => ({
+    role: "client",
+    ptUserId: "pt1",
+    subscription: { plan: "in_person", status: "active", startedAt: past },
+    ...extra,
+  });
+
+  it("have free access, a PT and chat, and can't build programmes", () => {
+    expect(accessFor(inPerson(), NOW)).toMatchObject({
+      hasAccess: true,
+      needsPlan: false,
+      plan: "in_person",
+      programmeLimit: 0,
+      canUseTrainer: true,
+      canChat: true,
+      canBuyPack: false,
+      canCoach: false,
+      endsAt: null,
+    });
+  });
+
+  it("lose access once their PT releases them", () => {
+    const released = inPerson();
+    delete released.ptUserId;
+    expect(accessFor(released, NOW)).toMatchObject({ hasAccess: false, canUseTrainer: false, canChat: false });
+  });
+
+  it("isn't a trial", () => {
+    expect(isTrialPlan("in_person")).toBe(false);
+    expect(isTrialPlan("trial")).toBe(true);
+    expect(isTrialPlan("pt_trial")).toBe(true);
+  });
+
+  it("leaves chat on for Pro members and PTs", () => {
+    expect(accessFor(active("pro"), NOW).canChat).toBe(true);
+    expect(accessFor(active("pt_starter", { role: "pt" }), NOW).canChat).toBe(true);
+    expect(accessFor(active("basic"), NOW).canChat).toBe(false);
   });
 });
 

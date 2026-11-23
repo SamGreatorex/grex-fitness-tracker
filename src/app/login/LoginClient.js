@@ -26,10 +26,15 @@ import styles from "./login.module.css";
 // gives the same answer however many times it's called (both the sign-in
 // handler and the signed-in effect below call it).
 function afterSignIn(redirectTo) {
+  // Joining a trainer from their invite: no plan to choose.
+  if (isJoining(redirectTo)) return redirectTo;
   const plan = sessionStorage.getItem(SIGNUP_PLAN_KEY);
   if (plan) return `/subscribe?plan=${encodeURIComponent(plan)}&from=signup`;
   return redirectTo;
 }
+
+// Heading back to accept a PT's invite (/join?…).
+const isJoining = (redirectTo) => redirectTo.startsWith("/join?");
 
 export default function LoginClient() {
   const router = useRouter();
@@ -38,8 +43,10 @@ export default function LoginClient() {
   const redirectTo = safeRedirect(searchParams.get("redirect"));
   const { user, loading: sessionLoading, refresh } = useAuth();
 
-  const [tab, setTab] = useState("signin");
-  const [email, setEmail] = useState("");
+  // An invite link opens sign-up (?signup=1) with the invited email (?email=).
+  const [tab, setTab] = useState(searchParams.get("signup") === "1" ? "signup" : "signin");
+  const [email, setEmail] = useState(searchParams.get("email") ?? "");
+  const joining = isJoining(redirectTo);
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -124,7 +131,8 @@ export default function LoginClient() {
     e.preventDefault();
     setBusy(true);
     setError("");
-    sessionStorage.setItem(SIGNUP_PLAN_KEY, signupPlan);
+    if (joining) sessionStorage.removeItem(SIGNUP_PLAN_KEY);
+    else sessionStorage.setItem(SIGNUP_PLAN_KEY, signupPlan);
     try {
       const result = await signUp({
         username: email,
@@ -277,6 +285,8 @@ export default function LoginClient() {
     ? "Your account requires a new permanent password."
     : needsConfirm
     ? "Enter the 6-digit code we emailed you."
+    : tab === "signup" && joining
+    ? "Create your account to join your trainer — it's free for you."
     : tab === "signup"
     ? `Start with a ${TRIAL_DAYS}-day free trial, or pick a monthly plan.`
     : "Sign in to your fitness tracker.";
@@ -448,6 +458,7 @@ export default function LoginClient() {
                 </form>
               ) : (
                 <form onSubmit={handleSignUp} className={styles.form}>
+                  {!joining && (
                   <div className={styles.field}>
                     <span className={styles.label}>Choose your plan</span>
                     <AudienceSwitch audience={signupAudience} onChange={(a) => setSignupPlan(TRIAL_PLAN[a])} />
@@ -459,6 +470,7 @@ export default function LoginClient() {
                       {signupAudience === AUDIENCES.TRAINER && " You'll get Trainer mode to take on clients and build their programmes."}
                     </span>
                   </div>
+                  )}
                   <label className={styles.field}>
                     <span className={styles.label}>Name</span>
                     <input className={styles.input} type="text" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
@@ -475,7 +487,9 @@ export default function LoginClient() {
                   <button type="submit" disabled={busy} className={styles.button}>
                     {busy
                       ? "Creating account…"
-                      : isTrialPlan(signupPlan)
+                      : joining
+                        ? "Create account"
+                        : isTrialPlan(signupPlan)
                         ? "Sign up & start free trial"
                         : `Sign up for ${PLANS[signupPlan].name} — ${formatPrice(PLANS[signupPlan].pricePence)}/month`}
                   </button>

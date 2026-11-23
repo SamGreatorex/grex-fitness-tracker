@@ -9,7 +9,7 @@ import { api } from "../lib/apiClient";
 import AppHeader from "../components/AppHeader";
 import ProgramCard from "../components/ProgramCard";
 import TrainerCard from "../components/TrainerCard";
-import { PROGRAMME_PACK, accessFor, formatPrice, isOwnBuild } from "../lib/billing";
+import { PROGRAMME_PACK, accessFor, formatPrice, isInPerson, isOwnBuild } from "../lib/billing";
 import styles from "./page.module.css";
 
 function ReportsIcon() {
@@ -118,6 +118,8 @@ export default function Home() {
   const access = accessFor(profile);
   const ownBuilt = programs ? programs.filter((p) => isOwnBuild(p, profile?.userId)).length : 0;
   const atLimit = access.programmeLimit != null && ownBuilt >= access.programmeLimit;
+  // In-person clients run what their PT builds — no building their own.
+  const inPerson = isInPerson(access.plan);
 
   return (
     <>
@@ -162,7 +164,9 @@ export default function Home() {
           <p className={styles.empty}>Loading programs…</p>
         ) : programs.length === 0 ? (
           <p className={styles.empty}>
-            No programmes yet — {trainer ? "your PT will set one up for you, or build" : "build"} your own below.
+            {inPerson
+              ? "No programmes yet — your trainer will set one up for you."
+              : `No programmes yet — ${trainer ? "your PT will set one up for you, or build" : "build"} your own below.`}
           </p>
         ) : (
           <div className={styles.grid}>
@@ -183,6 +187,7 @@ export default function Home() {
         )}
 
         {programs &&
+          !inPerson &&
           (atLimit ? (
             <div className={styles.limitCard}>
               <p>

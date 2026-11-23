@@ -22,7 +22,7 @@ const isWorkoutPath = (pathname) => /\/day\/[^/]+$/.test(pathname);
 export default function ChatButton() {
   const { user, profile } = useAuth();
   const pathname = usePathname();
-  const canChat = !!profile && accessFor(profile).canUseTrainer;
+  const canChat = !!profile && accessFor(profile).canChat;
   const paused = isWorkoutPath(pathname);
   // `onlyPartnerId`: set when there's exactly one conversation, so the icon
   // opens it directly rather than a one-item list.

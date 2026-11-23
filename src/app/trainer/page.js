@@ -6,6 +6,7 @@ import { api } from "../../lib/apiClient";
 import { useAuth } from "../../components/AuthProvider";
 import AppHeader from "../../components/AppHeader";
 import Avatar from "../../components/Avatar";
+import InviteClients from "./InviteClients";
 import styles from "./page.module.css";
 
 function matches(user, q) {
@@ -13,8 +14,9 @@ function matches(user, q) {
 }
 
 // Trainer mode home: your clients (open one to manage their programmes),
-// and users with no PT yet, who you can take on as clients. Users who
-// belong to another PT never appear here.
+// inviting in-person clients by email, and Pro members with no PT yet, who
+// you can take on as clients. Users who belong to another PT never appear
+// here.
 export default function TrainerHome() {
   // Admins can appear in their own lists (they're allowed to train themselves).
   const { userId: myUserId } = useAuth();
@@ -107,6 +109,7 @@ export default function TrainerHome() {
                     <span className={styles.name}>
                       {c.name || "No name yet"}
                       {c.userId === myUserId && <span className={styles.youBadge}>You</span>}
+                      {c.inPerson && <span className={styles.badge}>In person</span>}
                     </span>
                     <span className={styles.email}>{c.email}</span>
                   </span>
@@ -118,6 +121,8 @@ export default function TrainerHome() {
             ))}
           </ul>
         )}
+
+        <InviteClients />
 
         <div className={`${styles.sectionHeader} ${styles.sectionSpaced}`}>
           <h2 className={styles.sectionTitle}>

@@ -25,10 +25,13 @@ export const PLAN_KEYS = {
   PT_GROWTH: "pt_growth",
   PT_COACH: "pt_coach",
   PT_STUDIO: "pt_studio",
+  // An in-person client, invited by their PT, who pays for them.
+  IN_PERSON: "in_person",
 };
 
 // Who a plan is for. Choosing a trainer plan makes the account a PT.
-export const AUDIENCES = { MEMBER: "member", TRAINER: "trainer" };
+// Client plans are never chosen — a PT's invite gives one.
+export const AUDIENCES = { MEMBER: "member", TRAINER: "trainer", CLIENT: "client" };
 
 const trainerFeatures = (clients) => [
   `Up to ${clients} clients`,
@@ -38,8 +41,8 @@ const trainerFeatures = (clients) => [
 ];
 
 // Prices include VAT. `clientLimit`: how many clients a PT may have (trainer
-// plans only). `trainer` (member plans): may have a PT; trainer plans set it
-// too, as PTs get everything Pro has.
+// plans only). `trainer`: may have a PT; trainer plans set it too, as PTs
+// get everything Pro has. `chat`: may chat with their PT (with `trainer`).
 export const PLANS = {
   [PLAN_KEYS.TRIAL]: {
     key: PLAN_KEYS.TRIAL,
@@ -69,6 +72,7 @@ export const PLANS = {
     interval: "month",
     programmeLimit: null, // unlimited
     trainer: true,
+    chat: true,
     features: ["Full access to the app", "Unlimited programmes", "Your own personal trainer", "Chat with your trainer"],
   },
   [PLAN_KEYS.PT_TRIAL]: {
@@ -79,6 +83,7 @@ export const PLANS = {
     interval: null,
     programmeLimit: null,
     trainer: true,
+    chat: true,
     clientLimit: 10,
     features: [`Everything in Starter for ${TRIAL_DAYS} days`, "Up to 10 clients", "No card needed"],
   },
@@ -90,6 +95,7 @@ export const PLANS = {
     interval: "month",
     programmeLimit: null,
     trainer: true,
+    chat: true,
     clientLimit: 10,
     features: trainerFeatures(10),
   },
@@ -101,6 +107,7 @@ export const PLANS = {
     interval: "month",
     programmeLimit: null,
     trainer: true,
+    chat: true,
     clientLimit: 25,
     features: trainerFeatures(25),
   },
@@ -112,6 +119,7 @@ export const PLANS = {
     interval: "month",
     programmeLimit: null,
     trainer: true,
+    chat: true,
     clientLimit: 50,
     features: trainerFeatures(50),
   },
@@ -123,8 +131,22 @@ export const PLANS = {
     interval: "month",
     programmeLimit: null,
     trainer: true,
+    chat: true,
     clientLimit: 100,
     features: trainerFeatures(100),
+  },
+  // Free to the client: lasts while they're linked to the PT who invited
+  // them (see accessFor). They run the programmes their PT builds.
+  [PLAN_KEYS.IN_PERSON]: {
+    key: PLAN_KEYS.IN_PERSON,
+    audience: AUDIENCES.CLIENT,
+    name: "In-person client",
+    pricePence: 0,
+    interval: null,
+    programmeLimit: 0,
+    trainer: true,
+    chat: true,
+    features: ["Paid for by your trainer", "Run the programmes your trainer builds for you", "Chat with your trainer", "Track your progress"],
   },
 };
 
@@ -137,7 +159,8 @@ export const PLAN_ORDER = {
 export const TRIAL_PLAN = { [AUDIENCES.MEMBER]: PLAN_KEYS.TRIAL, [AUDIENCES.TRAINER]: PLAN_KEYS.PT_TRIAL };
 
 export const isTrainerPlan = (key) => PLANS[key]?.audience === AUDIENCES.TRAINER;
-export const isTrialPlan = (key) => PLANS[key]?.pricePence === 0;
+export const isTrialPlan = (key) => Object.values(TRIAL_PLAN).includes(key);
+export const isInPerson = (key) => key === PLAN_KEYS.IN_PERSON;
 
 // Which plans `user` chooses from: PTs only ever have trainer plans.
 export function audienceFor(user) {
@@ -171,7 +194,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 //   needsPlan      — has never chosen one
 //   plan / status  — their subscription's plan key and status
 //   programmeLimit — how many programmes they may build themselves (null = unlimited)
-//   canUseTrainer  — may have a PT and chat with them (Pro, and PTs)
+//   canUseTrainer  — may have a PT (Pro, in-person clients, and PTs)
+//   canChat        — may chat with their PT (Pro, in-person clients, and PTs)
 //   canBuyPack     — may buy the 5-programme top-up (Basic)
 //   canCoach       — may use Trainer mode: a PT on a live trainer plan (or an admin)
 //   clientLimit    — how many clients they may have (null = unlimited; 0 = none).
@@ -189,6 +213,7 @@ export function accessFor(user, now = Date.now()) {
       status: null,
       programmeLimit: null,
       canUseTrainer: true,
+      canChat: true,
       canBuyPack: false,
       canCoach: true,
       clientLimit: null,
@@ -204,17 +229,21 @@ export function accessFor(user, now = Date.now()) {
       status: null,
       programmeLimit: 0,
       canUseTrainer: false,
+      canChat: false,
       canBuyPack: false,
       canCoach: false,
       clientLimit: 0,
     };
   }
   const plan = PLANS[sub.plan] ?? PLANS[PLAN_KEYS.BASIC];
-  const endsAt = sub.status === SUBSCRIPTION_STATUS.TRIALING ? sub.trialEndsAt : sub.currentPeriodEnd;
-  const live =
-    (sub.status === SUBSCRIPTION_STATUS.TRIALING || sub.status === SUBSCRIPTION_STATUS.ACTIVE) &&
-    !!endsAt &&
-    new Date(endsAt).getTime() > now;
+  const inPerson = isInPerson(plan.key);
+  const endsAt = inPerson ? null : sub.status === SUBSCRIPTION_STATUS.TRIALING ? sub.trialEndsAt : sub.currentPeriodEnd;
+  // An in-person client's plan has no end date: it lasts while their PT has them.
+  const live = inPerson
+    ? sub.status === SUBSCRIPTION_STATUS.ACTIVE && !!user.ptUserId
+    : (sub.status === SUBSCRIPTION_STATUS.TRIALING || sub.status === SUBSCRIPTION_STATUS.ACTIVE) &&
+      !!endsAt &&
+      new Date(endsAt).getTime() > now;
   const extra = plan.key === PLAN_KEYS.BASIC ? user.extraProgrammeSlots ?? 0 : 0;
   const coaching = plan.audience === AUDIENCES.TRAINER;
   const pending = PLANS[sub.pendingPlan];
@@ -227,6 +256,7 @@ export function accessFor(user, now = Date.now()) {
     status: sub.status,
     programmeLimit: plan.programmeLimit == null ? null : plan.programmeLimit + extra,
     canUseTrainer: live && plan.trainer,
+    canChat: live && plan.trainer && plan.chat === true,
     canBuyPack: live && plan.key === PLAN_KEYS.BASIC,
     canCoach: live && coaching && user.role === ROLES.PT,
     clientLimit,

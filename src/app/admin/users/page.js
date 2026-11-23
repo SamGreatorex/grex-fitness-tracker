@@ -9,7 +9,7 @@ import AppHeader from "../../../components/AppHeader";
 import Avatar from "../../../components/Avatar";
 import Dropdown from "../../../components/Dropdown";
 import { BRAND_LABELS } from "../../../components/CardForm";
-import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, accessFor, formatPrice, isTrainerPlan, isTrialPlan } from "../../../lib/billing";
+import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, accessFor, formatPrice, isInPerson, isTrainerPlan, isTrialPlan } from "../../../lib/billing";
 import styles from "./page.module.css";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -20,6 +20,7 @@ const PLAN_GROUPS = [
   { value: PLAN_KEYS.TRIAL, label: "Trial" },
   { value: PLAN_KEYS.BASIC, label: "Basic" },
   { value: PLAN_KEYS.PRO, label: "Pro" },
+  { value: PLAN_KEYS.IN_PERSON, label: "In-person" },
   { value: "trainer", label: "Trainer plans" },
   { value: "ended", label: "Ended / unpaid" },
   { value: "none", label: "No plan" },
@@ -45,6 +46,11 @@ function planSummary(u) {
   if (a.staff) return { badge: "Admin", tone: "muted", detail: "No plan needed" };
   if (!sub) return { badge: "No plan", tone: "muted", detail: "Hasn't chosen a plan yet" };
   const plan = PLANS[sub.plan];
+  if (isInPerson(sub.plan)) {
+    return a.hasAccess
+      ? { badge: plan.name, tone: "basic", detail: `Free — paid for by their PT since ${fmt(sub.startedAt)}` }
+      : { badge: plan.name, tone: "bad", detail: "Released by their PT — needs a plan of their own" };
+  }
   if (sub.status === SUBSCRIPTION_STATUS.PAST_DUE) return { badge: plan.name, tone: "bad", detail: `Payment failed ${fmt(sub.failedAt)}` };
   // Renewals happen on the member's next visit, so a paid month that's run
   // out (and wasn't cancelled) is due to renew, not over.

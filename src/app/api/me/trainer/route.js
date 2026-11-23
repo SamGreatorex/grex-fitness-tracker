@@ -36,7 +36,7 @@ export const GET = withLogging("GET /api/me/trainer", async (request) => {
       isSelf,
       // An admin who is their own trainer has nobody to message; and chat
       // needs its table configured.
-      canMessage: !isSelf && !!TABLES.chat,
+      canMessage: !isSelf && !!TABLES.chat && accessFor(user).canChat,
     },
   });
 });

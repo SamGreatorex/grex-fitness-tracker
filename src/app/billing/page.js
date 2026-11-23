@@ -9,7 +9,7 @@ import AppHeader from "../../components/AppHeader";
 import CardForm, { BRAND_LABELS } from "../../components/CardForm";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import { useBilling } from "../../lib/useBilling";
-import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, formatPrice, isTrialPlan } from "../../lib/billing";
+import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, formatPrice, isInPerson, isTrialPlan } from "../../lib/billing";
 import styles from "./billing.module.css";
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -18,6 +18,11 @@ const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numer
 function statusLine(sub, access) {
   if (!sub) return { text: "No plan yet.", tone: "warn" };
   const plan = PLANS[sub.plan];
+  if (isInPerson(sub.plan)) {
+    return access.hasAccess
+      ? { text: "Free — your trainer covers it while you train with them.", tone: "ok" }
+      : { text: "You're no longer with your trainer — choose a plan to keep using the app.", tone: "warn" };
+  }
   switch (sub.status) {
     case SUBSCRIPTION_STATUS.TRIALING:
       return access.hasAccess
@@ -112,7 +117,7 @@ export default function BillingPage() {
               </div>
               <p className={`${styles.status} ${styles[status.tone]}`}>{status.text}</p>
 
-              {access.hasAccess && sub?.status === SUBSCRIPTION_STATUS.ACTIVE && (
+              {access.hasAccess && sub?.status === SUBSCRIPTION_STATUS.ACTIVE && !isInPerson(sub.plan) && (
                 <div className={styles.actions}>
                   {sub.cancelAtPeriodEnd || sub.pendingPlan ? (
                     <button type="button" className={styles.secondary} disabled={!!busy} onClick={() => run("resume")}>
@@ -142,6 +147,7 @@ export default function BillingPage() {
               </section>
             )}
 
+            {!isInPerson(sub?.plan) && (
             <section className={styles.card}>
               <p className={styles.label}>Programmes you&apos;ve built</p>
               <p className={styles.planName}>
@@ -177,8 +183,9 @@ export default function BillingPage() {
                 </>
               )}
             </section>
+            )}
 
-            {sub && !isTrialPlan(sub.plan) && (
+            {sub && !isTrialPlan(sub.plan) && !isInPerson(sub.plan) && (
               <section className={styles.card}>
                 <p className={styles.label}>Card</p>
                 {card ? (

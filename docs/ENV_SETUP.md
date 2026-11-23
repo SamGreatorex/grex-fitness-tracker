@@ -164,8 +164,64 @@ User + Trainer + Admin. The exercise library lives under Admin mode, and
 its write API routes are admin-only. Server routes gate on roles with
 `requireRole(request, [ROLES.ADMIN])` from `src/lib/users.js`.
 
+There's also `client`: an **in-person client**, invited by their PT (see
+below). They get User mode only.
+
 Profile pictures are uploaded to the exercise-media bucket under
 `avatars/<userId>/`.
+
+## In-person clients (PT invites)
+
+A PT invites someone from Trainer mode → "Invite an in-person client" (email,
+optional name). The invitee opens the link (`/join?pt=…&code=…`), creates
+an account (or signs in) **with that email**, and accepts. They then:
+
+- have role `client` and the free `in_person` plan — their PT's plan covers
+  them, so it never renews or expires by date;
+- run the programmes their PT builds, but can't build their own;
+- can chat with their PT (and only their PT);
+- stay with the PT who invited them — no other PT can take them on until
+  that PT releases them (which ends their free access);
+- fill in their profile details (name, address, height, weight) on the home
+  page as usual.
+
+Rules:
+
+- **Expiry and limits:** invites expire after 14 days. A pending invite uses
+  one of the PT's client places, and accepting needs a free place and a live
+  trainer plan.
+- **Resending:** inviting the same email again replaces the old link.
+- **Where they're stored:** invites live on the PT's users row
+  (`clientInvites`). Only a hash of each link's code is stored, so the link
+  is shown to the PT just once, when it's sent.
+- **Releasing a client:** a PT releasing an in-person client (or losing them
+  any other way, e.g. the PT being deleted) ends the client's free access.
+  They're then asked to choose a plan of their own, which makes them a
+  `basic` member again.
+- **Paying members:** a paying member who accepts an invite has their own
+  plan replaced, and isn't charged again.
+
+**Invite emails** are sent through SES from `EMAIL_FROM` (default
+`Fit4 The Future <no-reply@f4tfonline.co.uk>`), and only when `APP_URL` is
+set: that's the address the emailed link uses (it's never taken from the
+request, which the sender controls). Without it, or if sending fails, the
+PT is shown the link to send themselves. Replies go to the PT's own email
+address (Reply-To). Invitees then sign up as usual, and Cognito emails
+their sign-up code through the same SES domain (see above). To turn emails
+on:
+
+1. Set `APP_URL` in Amplify (App settings → Environment variables), e.g.
+   `https://f4tfonline.co.uk` for `main`. A local dev server (`next dev`)
+   doesn't need it — it emails links to whatever address you're using. `amplify.yml` passes `APP_URL`
+   and `EMAIL_FROM` through to the server.
+2. Let the app's IAM role (`grex-fitness-tracker`) send from the domain:
+
+   ```
+   aws iam put-role-policy --role-name grex-fitness-tracker --policy-name ses-send-invites \
+     --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ses:SendEmail","Resource":"arn:aws:ses:eu-west-2:560506968350:identity/f4tfonline.co.uk"}]}'
+   ```
+
+   For a local dev server, your own AWS profile needs the same permission.
 
 ## Programmes belong to users
 

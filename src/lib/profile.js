@@ -2,16 +2,21 @@
 
 import { MEASUREMENT_KEYS } from "./measurements";
 
-// Everyone signs up as BASIC. Promote someone by editing the `role`
-// attribute on their row in the users table; the app never changes it.
+// Everyone signs up as BASIC. Choosing a trainer plan makes them a PT;
+// accepting a PT's invite makes them an in-person CLIENT (their PT pays,
+// they run the programmes their PT builds and can chat with them — no
+// building their own); choosing a member plan of their own makes a client BASIC again.
+// Admins can change anyone's role from Admin → Users.
 export const ROLES = {
   BASIC: "basic",
+  CLIENT: "client",
   PT: "pt",
   ADMIN: "admin",
 };
 
 export const ROLE_LABELS = {
   [ROLES.BASIC]: "Basic",
+  [ROLES.CLIENT]: "In-person client",
   [ROLES.PT]: "PT",
   [ROLES.ADMIN]: "Admin",
 };
@@ -39,6 +44,7 @@ export const MODE_HOME = {
 
 const MODES_BY_ROLE = {
   [ROLES.BASIC]: [MODES.USER],
+  [ROLES.CLIENT]: [MODES.USER],
   [ROLES.PT]: [MODES.USER, MODES.TRAINER],
   [ROLES.ADMIN]: [MODES.USER, MODES.TRAINER, MODES.ADMIN],
 };

@@ -37,7 +37,10 @@ export default function TrainerClientPage() {
   }, [userId, client]);
 
   const release = async () => {
-    if (!window.confirm(`Release ${displayName}? They'll go back to the available list for any PT to take on. Their programmes stay with them.`)) return;
+    const message = client.inPerson
+      ? `Release ${displayName}? They're your in-person client, so their free access ends — they'll need a plan of their own to keep using the app. Their programmes and history stay with them.`
+      : `Release ${displayName}? They'll go back to the available list for any PT to take on. Their programmes stay with them.`;
+    if (!window.confirm(message)) return;
     setReleasing(true);
     setError("");
     try {

@@ -75,6 +75,12 @@ export const POST = withLogging("POST /api/programs", async (request) => {
   if (forSelf) {
     const denied = requireAccess(user);
     if (denied) return denied;
+    if (user.role === ROLES.CLIENT) {
+      return NextResponse.json(
+        { error: "Your trainer builds your programmes — ask them for a new one.", code: "in_person_client" },
+        { status: 403 }
+      );
+    }
     const { limit, used } = programmeAllowance(user, await listProgramsForOwner(user.userId));
     if (limit != null && used >= limit) {
       return NextResponse.json(

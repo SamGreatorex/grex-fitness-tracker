@@ -16,14 +16,16 @@ export default function ProfileSetupDialog() {
   const { user, profile, setProfile, signOut } = useAuth();
   const pathname = usePathname();
 
-  // Not over the plan picker either: new sign-ups choose a plan first.
+  // Not over the plan picker either: new sign-ups choose a plan first (or
+  // accept their trainer's invite, then fill this in).
   const open =
     !!user &&
     !!profile &&
     !isProfileComplete(profile) &&
     pathname !== "/settings" &&
     pathname !== "/login" &&
-    pathname !== "/subscribe";
+    pathname !== "/subscribe" &&
+    pathname !== "/join";
 
   if (!open) return null;
   return <SetupDialog profile={profile} onSaved={setProfile} onSignOut={signOut} />;

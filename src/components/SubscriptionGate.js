@@ -7,8 +7,8 @@ import { accessFor } from "../lib/billing";
 import { isProfileComplete } from "../lib/profile";
 
 // Pages someone without an active plan can still reach: choosing a plan,
-// managing billing, their settings, and signing in.
-const OPEN_PATHS = ["/subscribe", "/billing", "/settings", "/login"];
+// managing billing, their settings, signing in, and accepting a PT's invite.
+const OPEN_PATHS = ["/subscribe", "/billing", "/settings", "/login", "/join"];
 
 // Mounted once in the root layout. A signed-in user with no active plan —
 // never chosen one, trial over, cancelled plan ended, or a renewal failed —

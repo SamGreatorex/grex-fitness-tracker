@@ -30,11 +30,13 @@ export async function clientAllowance(trainer) {
   return { limit: accessFor(trainer).clientLimit, used: await countClientsOf(trainer.userId) };
 }
 
-// Before `trainer` takes on one more client: a 403 response to send back if
-// their plan doesn't allow it, or null if it does. Admins have no limit.
-// (Two clients taken on at the same instant could both pass — the limit can
-// be overshot by one in that race, which is harmless.)
-export async function checkRoomForClient(trainer) {
+// Before `trainer` takes on (or invites) one more client: a 403 response to
+// send back if their plan doesn't allow it, or null if it does. Admins have
+// no limit. `reserved`: places already promised — their pending invites,
+// when sending another. (Two clients taken on at the same instant could
+// both pass — the limit can be overshot by one in that race, which is
+// harmless.)
+export async function checkRoomForClient(trainer, { reserved = 0 } = {}) {
   if (trainer.role === ROLES.ADMIN) return null;
   const access = accessFor(trainer);
   if (!access.canCoach) {
@@ -43,13 +45,14 @@ export async function checkRoomForClient(trainer) {
       { status: 402 }
     );
   }
-  const used = await countClientsOf(trainer.userId);
+  const used = (await countClientsOf(trainer.userId)) + reserved;
   if (used < access.clientLimit) return null;
   const next = nextTierAbove(access.clientLimit);
   return NextResponse.json(
     {
       error:
-        `The plan allows up to ${access.clientLimit} clients and that's all used. ` +
+        `The plan allows up to ${access.clientLimit} clients and that's all used` +
+        (reserved > 0 ? ` (counting ${reserved} invite${reserved === 1 ? "" : "s"} waiting to be accepted). ` : ". ") +
         (next ? `Move to ${next.name} (${formatPrice(next.pricePence)}/month, up to ${next.clientLimit}) to take on more.` : "Release a client to take on another."),
       code: "client_limit",
     },

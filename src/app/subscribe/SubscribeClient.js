@@ -19,6 +19,7 @@ import {
   TRIAL_DAYS,
   TRIAL_PLAN,
   formatPrice,
+  isInPerson,
   isTrialPlan,
 } from "../../lib/billing";
 import styles from "./subscribe.module.css";
@@ -36,6 +37,12 @@ function headline(data) {
   }
   if (subscription?.status === SUBSCRIPTION_STATUS.PAST_DUE) {
     return { title: "Your payment didn't go through", text: "Your last renewal failed. Choose a plan and add a card to carry on." };
+  }
+  if (!access.hasAccess && isInPerson(subscription?.plan)) {
+    return {
+      title: "Your trainer has ended your sessions",
+      text: "You're no longer an in-person client, so choose a plan to keep using the app — your programmes and history are all still here.",
+    };
   }
   if (!access.hasAccess && isTrialPlan(subscription?.plan)) {
     return { title: "Your free trial has ended", text: "Choose a monthly plan to keep using the app — your programmes and history are all still here." };

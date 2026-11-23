@@ -5,7 +5,7 @@ import { requireRole } from "../../../../lib/users";
 import { PROGRAM_MANAGER_ROLES } from "../../../../lib/programs";
 import { ROLES } from "../../../../lib/profile";
 import { withLogging } from "../../../../lib/apiHandler";
-import { accessFor } from "../../../../lib/billing";
+import { PLAN_KEYS, accessFor } from "../../../../lib/billing";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -31,7 +31,11 @@ export const GET = withLogging("GET /api/trainer/clients", async (request) => {
   if (denied) return denied;
 
   const names = Object.fromEntries([...CLIENT_FIELDS, ...CHECK_FIELDS].map((f) => [`#${f}`, f]));
-  const pick = (u) => Object.fromEntries(CLIENT_FIELDS.filter((f) => u[f] !== undefined).map((f) => [f, u[f]]));
+  const pick = (u) => ({
+    ...Object.fromEntries(CLIENT_FIELDS.filter((f) => u[f] !== undefined).map((f) => [f, u[f]])),
+    // Invited in-person clients (free to them).
+    inPerson: u.subscription?.plan === PLAN_KEYS.IN_PERSON,
+  });
   const skip = (u) => u.userId === trainer.userId && trainer.role !== ROLES.ADMIN;
   // Other trainers and admins aren't anyone's clients.
   const isStaffRole = (u) => u.userId !== trainer.userId && (u.role === ROLES.PT || u.role === ROLES.ADMIN);

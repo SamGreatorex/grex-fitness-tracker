@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { accessFor } from "../../../../../lib/billing";
+import { mayHaveTrainer } from "../../../../../lib/billing";
 import { ddb, TABLES } from "../../../../../lib/dynamo";
 import { requireRole, requireTrainer } from "../../../../../lib/users";
 import { checkRoomForClient } from "../../../../../lib/trainerClients";
@@ -30,7 +30,7 @@ export const POST = withLogging("POST /api/trainer/clients/[userId]", async (req
 
   // A personal trainer comes with the Pro plan.
   const { Item: client } = await ddb.send(new GetCommand({ TableName: TABLES.users, Key: { userId } }));
-  if (client && !accessFor(client).canUseTrainer) {
+  if (client && !mayHaveTrainer(client)) {
     return NextResponse.json({ error: "This user isn't on the Pro plan, so they can't have a trainer." }, { status: 400 });
   }
   const full = await checkRoomForClient(trainer);

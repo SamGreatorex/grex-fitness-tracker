@@ -52,6 +52,16 @@ export function findInviteByCode(pt, code) {
   return null;
 }
 
+// A users row for the admin pages: its invites (and their code hashes)
+// become `pendingInvites`, a count of those still open.
+export function adminUserView(user, now = Date.now()) {
+  const view = { ...user };
+  delete view.clientInvites;
+  delete view.invitesVersion;
+  if (user.clientInvites) view.pendingInvites = pendingInvites(user, now).length;
+  return view;
+}
+
 // What the PT sees of an invite (never the code hash).
 export const inviteView = ({ id, email, name, invitedAt, expiresAt }) => ({ id, email, name: name ?? null, invitedAt, expiresAt });
 

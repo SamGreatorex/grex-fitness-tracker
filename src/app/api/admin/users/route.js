@@ -6,6 +6,7 @@ import { ROLES } from "../../../../lib/profile";
 import { withLogging } from "../../../../lib/apiHandler";
 import { listAllPrograms } from "../../../../lib/programs";
 import { isOwnBuild } from "../../../../lib/billing";
+import { adminUserView } from "../../../../lib/invites";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -34,5 +35,5 @@ export const GET = withLogging("GET /api/admin/users", async (request) => {
   }
 
   users.sort((a, b) => (a.name || a.email || "").localeCompare(b.name || b.email || ""));
-  return NextResponse.json({ users: users.map((u) => ({ ...u, programmesBuilt: built[u.userId] ?? 0 })) });
+  return NextResponse.json({ users: users.map((u) => ({ ...adminUserView(u), programmesBuilt: built[u.userId] ?? 0 })) });
 });

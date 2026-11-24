@@ -5,7 +5,7 @@ import { requireRole } from "../../../../lib/users";
 import { PROGRAM_MANAGER_ROLES } from "../../../../lib/programs";
 import { ROLES } from "../../../../lib/profile";
 import { withLogging } from "../../../../lib/apiHandler";
-import { PLAN_KEYS, accessFor } from "../../../../lib/billing";
+import { PLAN_KEYS, accessFor, mayHaveTrainer } from "../../../../lib/billing";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -75,7 +75,7 @@ export const GET = withLogging("GET /api/trainer/clients", async (request) => {
       );
       for (const u of page.Items ?? []) {
         // A personal trainer comes with the Pro plan — only Pro users can be taken on.
-        if (!skip(u) && !isStaffRole(u) && accessFor(u).canUseTrainer) available.push(pick(u));
+        if (!skip(u) && !isStaffRole(u) && mayHaveTrainer(u)) available.push(pick(u));
       }
       ExclusiveStartKey = page.LastEvaluatedKey;
     } while (ExclusiveStartKey);

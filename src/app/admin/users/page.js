@@ -9,8 +9,94 @@ import AppHeader from "../../../components/AppHeader";
 import Avatar from "../../../components/Avatar";
 import Dropdown from "../../../components/Dropdown";
 import { BRAND_LABELS } from "../../../components/CardForm";
-import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, accessFor, formatPrice, isInPerson, isTrainerPlan, isTrialPlan } from "../../../lib/billing";
+import {
+  PLANS,
+  PLAN_KEYS,
+  SUBSCRIPTION_STATUS,
+  accessFor,
+  currentPlanKey,
+  formatPrice,
+  isInPerson,
+  isTrainerPlan,
+  isTrialPlan,
+} from "../../../lib/billing";
+import { isFreeClient, isOnlineUser, isTrainerListed, trainerStats } from "../../../lib/adminUsers";
 import styles from "./page.module.css";
+
+// The lists along the top: everyone, trainers (with their client numbers),
+// or members who signed up online and pay for themselves.
+const VIEWS = [
+  { value: "all", label: "All users" },
+  { value: "trainers", label: "Trainers" },
+  { value: "online", label: "Online users" },
+];
+const LEVEL_ORDER = { full: 0, near: 1, ok: 2 };
+
+// A trainer's clients: free (in-person) vs online, invites waiting, and how
+// close they are to their plan's client limit.
+function TrainerStats({ stats, clients }) {
+  const { free, online, pendingInvites, used, limit, remaining, level } = stats;
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  return (
+    <div className={styles.trainerStats}>
+      <span className={styles.statsCounts}>
+        <span>
+          <strong>{free}</strong> free {free === 1 ? "user" : "users"}
+        </span>
+        <span>
+          <strong>{online}</strong> online {online === 1 ? "user" : "users"}
+        </span>
+        {pendingInvites > 0 && (
+          <span>
+            <strong>{pendingInvites}</strong> {pendingInvites === 1 ? "invite" : "invites"} pending
+          </span>
+        )}
+      </span>
+      {limit == null ? (
+        <span className={styles.planDetail}>No client limit</span>
+      ) : (
+        <>
+          <span className={styles.statsLimit}>
+            <span>
+              {used} of {limit} client places used
+            </span>
+            {level === "full" ? (
+              <span className={`${styles.planBadge} ${styles.tone_bad}`}>At limit</span>
+            ) : level === "near" ? (
+              <span className={`${styles.planBadge} ${styles.tone_trial}`}>
+                Near limit · {remaining} left
+              </span>
+            ) : null}
+          </span>
+          <span className={styles.meter} aria-hidden="true">
+            <span className={`${styles.meterFill} ${styles[`meter_${level}`]}`} style={{ width: `${pct}%` }} />
+          </span>
+        </>
+      )}
+      {clients.length > 0 && (
+        <details className={styles.clientList}>
+          <summary>
+            {clients.length} {clients.length === 1 ? "client" : "clients"}
+          </summary>
+          <ul>
+            {clients.map((c) => (
+              <li key={c.userId}>
+                <span className={styles.clientWho}>
+                  <span className={styles.clientName}>{c.name || "No name yet"}</span>
+                  <span className={styles.email}>{c.email}</span>
+                </span>
+                <span className={`${styles.planBadge} ${isFreeClient(c) ? styles.tone_basic : styles.tone_pro}`}>
+                  {isFreeClient(c) ? "Free" : "Online"}
+                </span>
+                <span className={styles.planDetail}>since {fmt(c.ptAssignedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const fmt = (iso) => (iso ? dateFormat.format(new Date(iso)) : "—");
@@ -33,9 +119,10 @@ function planGroup(u) {
   if (a.needsPlan) return "none";
   // A paid month awaiting renewal still counts as on its plan.
   if (!a.hasAccess && !(u.subscription.status === SUBSCRIPTION_STATUS.ACTIVE && !u.subscription.cancelAtPeriodEnd)) return "ended";
-  if (isTrialPlan(a.plan)) return PLAN_KEYS.TRIAL;
-  if (isTrainerPlan(a.plan)) return "trainer";
-  return a.plan;
+  const plan = currentPlanKey(u.subscription);
+  if (isTrialPlan(plan)) return PLAN_KEYS.TRIAL;
+  if (isTrainerPlan(plan)) return "trainer";
+  return plan;
 }
 
 // The plan badge and one line on where it stands, e.g. "Pro" + "Renews
@@ -55,7 +142,14 @@ function planSummary(u) {
   // Renewals happen on the member's next visit, so a paid month that's run
   // out (and wasn't cancelled) is due to renew, not over.
   if (!a.hasAccess && sub.status === SUBSCRIPTION_STATUS.ACTIVE && !sub.cancelAtPeriodEnd) {
-    return { badge: plan.name, tone: sub.plan === PLAN_KEYS.PRO || isTrainerPlan(sub.plan) ? "pro" : "basic", detail: `Renewal due since ${fmt(sub.currentPeriodEnd)} — renews on their next visit` };
+    // A booked plan change has already happened (see currentPlanKey).
+    const now = PLANS[currentPlanKey(sub)];
+    const tone = now.key === PLAN_KEYS.PRO || isTrainerPlan(now.key) ? "pro" : "basic";
+    const detail =
+      now.key !== sub.plan
+        ? `Moved from ${plan.name} on ${fmt(sub.currentPeriodEnd)} — first ${now.name} payment on their next visit`
+        : `Renewal due since ${fmt(sub.currentPeriodEnd)} — renews on their next visit`;
+    return { badge: now.name, tone, detail };
   }
   if (!a.hasAccess) return { badge: plan.name, tone: "bad", detail: `Ended ${fmt(sub.endedAt ?? sub.trialEndsAt ?? sub.currentPeriodEnd)}` };
   if (sub.status === SUBSCRIPTION_STATUS.TRIALING) {
@@ -70,6 +164,7 @@ function planSummary(u) {
 export default function AdminUsersPage() {
   const { userId: myUserId, profile: me } = useAuth();
   const [users, setUsers] = useState(null);
+  const [view, setView] = useState("all");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [planFilter, setPlanFilter] = useState("");
@@ -153,9 +248,6 @@ export default function AdminUsersPage() {
     }
   };
 
-  const changePt = (target, ptUserId) =>
-    updateUser(target, { ptUserId: ptUserId || null }, `Could not change ${target.name || target.email}'s PT.`);
-
   // Anyone who can act as a PT.
   const trainers = useMemo(
     () => (users ?? []).filter((u) => u.role === ROLES.PT || u.role === ROLES.ADMIN),
@@ -163,26 +255,66 @@ export default function AdminUsersPage() {
   );
   const nameById = useMemo(() => Object.fromEntries((users ?? []).map((u) => [u.userId, u.name || u.email])), [users]);
 
+  // Each trainer's clients (not themselves), by name.
+  const clientsById = useMemo(() => {
+    const out = {};
+    for (const u of users ?? []) {
+      if (!u.ptUserId || u.ptUserId === u.userId) continue;
+      (out[u.ptUserId] ??= []).push(u);
+    }
+    return out;
+  }, [users]);
+
+  // Client numbers for everyone listed as a trainer.
+  const statsById = useMemo(() => {
+    const out = {};
+    for (const t of trainers) {
+      const stats = trainerStats(t, users);
+      if (isTrainerListed(t, stats.free + stats.online)) out[t.userId] = stats;
+    }
+    return out;
+  }, [trainers, users]);
+
+  const viewCounts = useMemo(
+    () => ({
+      all: users?.length ?? 0,
+      trainers: Object.keys(statsById).length,
+      online: (users ?? []).filter(isOnlineUser).length,
+    }),
+    [users, statsById]
+  );
+  const limitCounts = useMemo(() => {
+    const c = { near: 0, full: 0 };
+    for (const s of Object.values(statsById)) if (s.level !== "ok") c[s.level]++;
+    return c;
+  }, [statsById]);
+
   const filtered = useMemo(() => {
     if (!users) return null;
     const q = search.trim().toLowerCase();
-    return users.filter(
+    const list = users.filter(
       (u) =>
+        (view !== "trainers" || !!statsById[u.userId]) &&
+        (view !== "online" || isOnlineUser(u)) &&
         (!roleFilter || u.role === roleFilter) &&
         (!planFilter || planGroup(u) === planFilter) &&
         (!q || (u.name || "").toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q))
     );
-  }, [users, search, roleFilter, planFilter]);
+    // Trainers at or near their limit first, then the fullest.
+    if (view === "trainers") {
+      const fill = (s) => (s.limit ? s.used / s.limit : -1);
+      list.sort((a, b) => {
+        const sa = statsById[a.userId];
+        const sb = statsById[b.userId];
+        return LEVEL_ORDER[sa.level] - LEVEL_ORDER[sb.level] || fill(sb) - fill(sa);
+      });
+    }
+    return list;
+  }, [users, view, statsById, search, roleFilter, planFilter]);
 
   const counts = useMemo(() => {
     const c = {};
     for (const u of users ?? []) c[u.role] = (c[u.role] ?? 0) + 1;
-    return c;
-  }, [users]);
-
-  const planCounts = useMemo(() => {
-    const c = {};
-    for (const u of users ?? []) c[planGroup(u)] = (c[planGroup(u)] ?? 0) + 1;
     return c;
   }, [users]);
 
@@ -192,6 +324,36 @@ export default function AdminUsersPage() {
       <main className={styles.main}>
         <h1 className={styles.title}>Users</h1>
         {users && (
+          <div className={styles.views} role="tablist" aria-label="Which users">
+            {VIEWS.map((v) => (
+              <button
+                key={v.value}
+                type="button"
+                role="tab"
+                aria-selected={view === v.value}
+                className={`${styles.view} ${view === v.value ? styles.viewActive : ""}`}
+                onClick={() => setView(v.value)}
+              >
+                {v.label}
+                <span className={styles.viewCount}>{viewCounts[v.value]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {users && view === "trainers" && (
+          <p className={styles.subtitle}>
+            Free users are in-person clients a trainer invited; online users signed up and pay for themselves. Both, plus
+            invites waiting, count toward the trainer&apos;s client places.
+            {(limitCounts.full > 0 || limitCounts.near > 0) &&
+              ` ${[limitCounts.full && `${limitCounts.full} at their limit`, limitCounts.near && `${limitCounts.near} near it`]
+                .filter(Boolean)
+                .join(", ")}.`}
+          </p>
+        )}
+        {users && view === "online" && (
+          <p className={styles.subtitle}>Members who signed up online and pay for themselves — not trainers, admins or in-person clients.</p>
+        )}
+        {users && view === "all" && (
           <p className={styles.subtitle}>
             {users.length} {users.length === 1 ? "user" : "users"} ·{" "}
             {Object.values(ROLES)
@@ -199,24 +361,6 @@ export default function AdminUsersPage() {
               .join(" · ")}
           </p>
         )}
-        {users && (
-          // Plan counts — tap one to show just those users.
-          <div className={styles.planCounts}>
-            {PLAN_GROUPS.map((g) => (
-              <button
-                key={g.value}
-                type="button"
-                className={`${styles.planCount} ${planFilter === g.value ? styles.planCountActive : ""}`}
-                aria-pressed={planFilter === g.value}
-                onClick={() => setPlanFilter(planFilter === g.value ? "" : g.value)}
-              >
-                <span className={styles.planCountNumber}>{planCounts[g.value] ?? 0}</span>
-                {g.label}
-              </button>
-            ))}
-          </div>
-        )}
-
         <div className={styles.toolbar}>
           <input
             className={styles.search}
@@ -277,6 +421,7 @@ export default function AdminUsersPage() {
                         {access.programmeLimit == null ? (access.needsPlan ? "" : " · unlimited") : ` of ${access.programmeLimit}`}
                       </span>
                     )}
+                    {statsById[u.userId] && <TrainerStats stats={statsById[u.userId]} clients={clientsById[u.userId] ?? []} />}
                     <details className={styles.details}>
                       <summary>Profile & billing</summary>
                       <dl>
@@ -292,7 +437,11 @@ export default function AdminUsersPage() {
                           <>
                             <dt>Plan</dt>
                             <dd>
-                              {sub ? `${PLANS[sub.plan].name} · since ${fmt(sub.startedAt)}` : "None"}
+                              {!sub
+                                ? "None"
+                                : currentPlanKey(sub) !== sub.plan
+                                  ? `${PLANS[currentPlanKey(sub)].name} · since ${fmt(sub.currentPeriodEnd)}`
+                                  : `${PLANS[sub.plan].name} · since ${fmt(sub.startedAt)}`}
                             </dd>
                             <dt>Free trial</dt>
                             <dd>{u.trialUsedAt ? `Taken ${fmt(u.trialUsedAt)}` : "Not taken"}</dd>
@@ -349,25 +498,12 @@ export default function AdminUsersPage() {
                         options={Object.values(ROLES).map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
                       />
                     </div>
+                    {/* Read-only: trainers take clients on (or invite them) from Trainer mode. */}
                     <div className={styles.controlLabel}>
-                      <span aria-hidden="true">PT</span>
-                      <Dropdown
-                        className={styles.select}
-                        value={u.ptUserId ?? ""}
-                        disabled={savingUserId === u.userId}
-                        onChange={(ptUserId) => changePt(u, ptUserId)}
-                        aria-label={`PT for ${u.name || u.email}`}
-                        options={[
-                          { value: "", label: "No PT" },
-                          ...(u.ptUserId && !trainers.some((t) => t.userId === u.ptUserId)
-                            ? [{ value: u.ptUserId, label: nameById[u.ptUserId] ?? "Unknown" }]
-                            : []),
-                          ...trainers
-                            // Admins can be their own PT; nobody else can.
-                            .filter((t) => t.userId !== u.userId || u.role === ROLES.ADMIN)
-                            .map((t) => ({ value: t.userId, label: t.userId === u.userId ? "Themselves" : t.name || t.email })),
-                        ]}
-                      />
+                      <span>PT</span>
+                      <span className={styles.ptName}>
+                        {!u.ptUserId ? "No PT" : u.ptUserId === u.userId ? "Themselves" : nameById[u.ptUserId] ?? "Unknown"}
+                      </span>
                     </div>
                   </div>
                 </li>

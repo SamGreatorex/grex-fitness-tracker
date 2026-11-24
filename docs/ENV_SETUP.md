@@ -231,8 +231,10 @@ clients plus users with no PT, can take an unassigned user on as a
 client (sets `ptUserId` on that user's row), release them again, and
 create/edit/delete programmes only for their own clients — they can't
 see anyone assigned to another PT. Admins can manage any user's
-programmes, and reassign clients from Admin mode → Users. Demoting a PT
-to Basic releases all of their clients.
+programmes, and see each PT's clients (free and online) from Admin mode →
+Users → Trainers, but they can't assign or change anyone's PT — only
+trainers take clients on or invite them. Demoting a PT to Basic releases
+all of their clients.
 
 Programmes created before this change have no owner and won't show up
 for anyone until assigned. Once `./aws/deploy.sh` has added the

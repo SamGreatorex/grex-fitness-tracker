@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_KEYS, accessFor, formatPrice, isBillingExempt, isOwnBuild, isTrialPlan } from "../../src/lib/billing";
+import { PLAN_KEYS, accessFor, formatPrice, isBillingExempt, isOwnBuild, isTrialPlan, mayHaveTrainer, currentPlanKey } from "../../src/lib/billing";
 
 // Test plan section 3 (what each plan allows) and 3.18 (admins don't pay;
 // PTs pay for a trainer plan).
@@ -184,5 +184,61 @@ describe("formatPrice", () => {
   it("formats pence as pounds", () => {
     expect(formatPrice(299)).toBe("£2.99");
     expect(formatPrice(2000)).toBe("£20.00");
+  });
+});
+
+describe("mayHaveTrainer", () => {
+  // A paid month that's run out, waiting for the member's next visit to renew.
+  const dueToRenew = (plan, sub = {}) => ({
+    role: "basic",
+    subscription: { plan, status: "active", currentPeriodStart: past, currentPeriodEnd: past, ...sub },
+  });
+
+  it("allows Pro members, live or due to renew", () => {
+    expect(mayHaveTrainer(active("pro"), NOW)).toBe(true);
+    expect(mayHaveTrainer(dueToRenew("pro"), NOW)).toBe(true);
+  });
+
+  it("refuses a Pro month that's cancelled, or renewing onto Basic", () => {
+    expect(mayHaveTrainer(dueToRenew("pro", { cancelAtPeriodEnd: true }), NOW)).toBe(false);
+    expect(mayHaveTrainer(dueToRenew("pro", { pendingPlan: "basic" }), NOW)).toBe(false);
+  });
+
+  it("refuses Basic, failed payments, and no plan", () => {
+    expect(mayHaveTrainer(active("basic"), NOW)).toBe(false);
+    expect(mayHaveTrainer(dueToRenew("pro", { status: "past_due" }), NOW)).toBe(false);
+    expect(mayHaveTrainer({ role: "basic" }, NOW)).toBe(false);
+  });
+
+  it("refuses a released in-person client", () => {
+    expect(mayHaveTrainer({ role: "client", subscription: { plan: "in_person", status: "active" } }, NOW)).toBe(false);
+  });
+});
+
+describe("currentPlanKey", () => {
+  const withSwitch = (end, extra = {}) => ({
+    plan: "pro",
+    pendingPlan: "basic",
+    status: "active",
+    currentPeriodStart: past,
+    currentPeriodEnd: end,
+    ...extra,
+  });
+
+  it("is the booked plan once the paid month has run out", () => {
+    expect(currentPlanKey(withSwitch(past), NOW)).toBe("basic");
+  });
+
+  it("is still the old plan until then", () => {
+    expect(currentPlanKey(withSwitch(future), NOW)).toBe("pro");
+  });
+
+  it("ignores a booked change on a plan that didn't renew", () => {
+    expect(currentPlanKey(withSwitch(past, { status: "past_due" }), NOW)).toBe("pro");
+  });
+
+  it("is the plan itself when nothing is booked, and null with no plan", () => {
+    expect(currentPlanKey({ plan: "pro", status: "active", currentPeriodEnd: past }, NOW)).toBe("pro");
+    expect(currentPlanKey(undefined, NOW)).toBe(null);
   });
 });

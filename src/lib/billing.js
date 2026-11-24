@@ -266,6 +266,31 @@ export function accessFor(user, now = Date.now()) {
   };
 }
 
+// The plan a subscription is really on: once a paid month with a plan
+// change booked (pendingPlan) has run out, they've moved to the new plan —
+// even though the switch is only written (and charged) on their next visit.
+export function currentPlanKey(sub, now = Date.now()) {
+  if (!sub) return null;
+  const switched =
+    !!sub.pendingPlan &&
+    sub.status === SUBSCRIPTION_STATUS.ACTIVE &&
+    !!sub.currentPeriodEnd &&
+    new Date(sub.currentPeriodEnd).getTime() <= now;
+  return switched ? sub.pendingPlan : sub.plan;
+}
+
+// Whether someone else (an admin, or a PT taking them on) may give `user` a
+// PT. As canUseTrainer, but a paid month that's run out and is due to renew
+// (renewals happen on the member's next visit) still counts, as long as it
+// renews onto a plan with a trainer. If the renewal then fails, the PT is
+// released (see refreshSubscription).
+export function mayHaveTrainer(user, now = Date.now()) {
+  if (accessFor(user, now).canUseTrainer) return true;
+  const sub = user?.subscription;
+  if (!sub || sub.status !== SUBSCRIPTION_STATUS.ACTIVE || sub.cancelAtPeriodEnd || isInPerson(sub.plan)) return false;
+  return !!PLANS[sub.pendingPlan ?? sub.plan]?.trainer;
+}
+
 // Programmes a user built for themselves — the ones their plan's limit
 // counts (programmes a trainer builds for them don't).
 export function isOwnBuild(program, userId) {

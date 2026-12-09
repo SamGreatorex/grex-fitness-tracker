@@ -8,7 +8,7 @@ import AppHeader from "../../components/AppHeader";
 import ProfileForm from "../../components/ProfileForm";
 import ChangePasswordForm from "../../components/ChangePasswordForm";
 import Link from "next/link";
-import { ROLE_LABELS } from "../../lib/profile";
+import { ROLE_LABELS, roleOf } from "../../lib/profile";
 import { PLANS, accessFor } from "../../lib/billing";
 import styles from "./page.module.css";
 
@@ -40,7 +40,7 @@ export default function SettingsPage() {
               </div>
               <div>
                 <dt>Account type</dt>
-                <dd>{ROLE_LABELS[profile.role] ?? profile.role}</dd>
+                <dd>{ROLE_LABELS[roleOf(profile)]}</dd>
               </div>
               {!access.staff && (
                 <div>

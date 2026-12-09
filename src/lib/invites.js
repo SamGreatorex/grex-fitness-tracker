@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "crypto";
+import { roleOf } from "./profile";
 
 // A PT invites someone by email to be their in-person client. Invites live
 // on the PT's row in the users table:
@@ -53,9 +54,10 @@ export function findInviteByCode(pt, code) {
 }
 
 // A users row for the admin pages: its invites (and their code hashes)
-// become `pendingInvites`, a count of those still open.
+// become `pendingInvites`, a count of those still open, and an old
+// "basic"/"client" role reads as "user" (see roleOf).
 export function adminUserView(user, now = Date.now()) {
-  const view = { ...user };
+  const view = { ...user, role: roleOf(user) };
   delete view.clientInvites;
   delete view.invitesVersion;
   if (user.clientInvites) view.pendingInvites = pendingInvites(user, now).length;

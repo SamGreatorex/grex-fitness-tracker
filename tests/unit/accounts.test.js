@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { meetsPasswordRules, passwordErrorMessage } from "../../src/lib/password";
-import { isProfileComplete, modeForPath, modesForRole } from "../../src/lib/profile";
+import { isProfileComplete, modeForPath, modesForRole, roleOf } from "../../src/lib/profile";
 
 // Test plan 2.4 / 2.16 (password rules), 2.12 (profile setup),
 // 5.1 / 6.1 / 7.1 / 7.2 (modes per role).
@@ -40,9 +40,24 @@ describe("profile setup", () => {
   });
 });
 
+describe("roleOf", () => {
+  it("reads the old basic and client roles, and none, as user", () => {
+    expect(roleOf({ role: "basic" })).toBe("user");
+    expect(roleOf({ role: "client" })).toBe("user");
+    expect(roleOf({})).toBe("user");
+    expect(roleOf(null)).toBe("user");
+  });
+
+  it("keeps user, pt and admin", () => {
+    expect(roleOf({ role: "user" })).toBe("user");
+    expect(roleOf({ role: "pt" })).toBe("pt");
+    expect(roleOf({ role: "admin" })).toBe("admin");
+  });
+});
+
 describe("modes", () => {
   it("gives each role its modes", () => {
-    expect(modesForRole("basic")).toEqual(["user"]);
+    expect(modesForRole("user")).toEqual(["user"]);
     expect(modesForRole("pt")).toEqual(["user", "trainer"]);
     expect(modesForRole("admin")).toEqual(["user", "trainer", "admin"]);
     expect(modesForRole("unknown")).toEqual(["user"]);

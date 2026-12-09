@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "./AuthProvider";
-import { ROLES, ROLE_LABELS, MODE_HOME, MODE_LABELS, modeForPath, modesForRole } from "../lib/profile";
+import { ROLES, ROLE_LABELS, roleOf, MODE_HOME, MODE_LABELS, modeForPath, modesForRole } from "../lib/profile";
 import Avatar from "./Avatar";
 import Dropdown from "./Dropdown";
 import ChatButton from "./ChatButton";
@@ -19,7 +19,7 @@ export default function AppHeader({ backHref, backLabel }) {
   const pathname = usePathname();
 
   // Basic users only have User mode, so they never see the switcher.
-  const modes = modesForRole(profile?.role);
+  const modes = modesForRole(roleOf(profile));
   const currentMode = modeForPath(pathname);
 
   const email = profile?.email || user?.signInDetails?.loginId || user?.username;
@@ -82,9 +82,7 @@ export default function AppHeader({ backHref, backLabel }) {
             <div className={styles.menuHeader}>
               <span className={styles.menuName}>{profile?.name || email}</span>
               {profile?.name && <span className={styles.menuEmail}>{email}</span>}
-              {profile?.role && profile.role !== ROLES.BASIC && (
-                <span className={styles.roleBadge}>{ROLE_LABELS[profile.role] ?? profile.role}</span>
-              )}
+              {profile && roleOf(profile) !== ROLES.USER && <span className={styles.roleBadge}>{ROLE_LABELS[roleOf(profile)]}</span>}
             </div>
             <Link href="/settings" className={styles.menuItem} role="menuitem" onClick={() => setMenuOpen(false)}>
               Profile settings

@@ -339,7 +339,7 @@ describe("trainer plans", () => {
 describe("in-person clients", () => {
   const client = () => ({
     userId: "u1",
-    role: "client",
+    role: "user",
     ptUserId: "pt1",
     subscription: { plan: "in_person", status: "active", startedAt: "2026-01-01T00:00:00.000Z" },
   });
@@ -356,23 +356,23 @@ describe("in-person clients", () => {
     expect(await applyBillingAction(client(), "cancel", {}, NOW)).toEqual({ status: 400, error: "There's no paid plan to cancel." });
   });
 
-  it("become members when they choose a plan of their own", async () => {
+  it("stay users, on their own plan, when they choose one", async () => {
     const released = client();
     delete released.ptUserId;
     const table = useUsersTable(ddb, released);
     await applyBillingAction(released, "subscribe", { plan: "basic", paymentMethod: card }, NOW);
 
-    expect(table.row.role).toBe("basic");
+    expect(table.row.role).toBe("user");
     expect(table.row.subscription).toMatchObject({ plan: "basic", status: "active" });
   });
 
-  it("become members when they start a trial of their own", async () => {
+  it("stay users, on a trial, when they start one of their own", async () => {
     const released = client();
     delete released.ptUserId;
     const table = useUsersTable(ddb, released);
     await applyBillingAction(released, "start_trial", {}, NOW);
 
-    expect(table.row.role).toBe("basic");
+    expect(table.row.role).toBe("user");
     expect(table.row.subscription.plan).toBe("trial");
   });
 });

@@ -186,7 +186,7 @@ Resources:
           KeyType: HASH
 
   # One row per Cognito user, keyed by their sub. Created on first sign-in
-  # with role "basic"; change the role (basic | pt | admin) directly in
+  # with role "user"; change the role (user | pt | admin) directly in
   # this table. Profile fields (name, address, heightCm, weightKg,
   # avatarKey/avatarUrl) are schemaless, so new ones need no change here.
   # PtIndex lists a PT's clients (users whose ptUserId is theirs) without

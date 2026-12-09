@@ -214,9 +214,9 @@ export default function AdminUsersPage() {
     const isTrainer = target.role === ROLES.PT || target.role === ROLES.ADMIN;
     if (
       isTrainer &&
-      role === ROLES.BASIC &&
+      role === ROLES.USER &&
       users.some((u) => u.ptUserId === target.userId) &&
-      !window.confirm(`${who} has clients. Making them Basic will unassign all of their clients. Continue?`)
+      !window.confirm(`${who} has clients. Making them a User will unassign all of their clients. Continue?`)
     ) {
       return;
     }

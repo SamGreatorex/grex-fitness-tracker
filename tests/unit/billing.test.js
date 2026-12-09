@@ -10,7 +10,7 @@ const future = new Date(NOW + 10 * DAY).toISOString();
 const past = new Date(NOW - DAY).toISOString();
 
 const active = (plan, extra = {}) => ({
-  role: "basic",
+  role: "user",
   subscription: { plan, status: "active", currentPeriodStart: past, currentPeriodEnd: future },
   ...extra,
 });
@@ -34,12 +34,12 @@ describe("accessFor", () => {
   });
 
   it("asks a user with no subscription to choose a plan", () => {
-    expect(accessFor({ role: "basic" }, NOW)).toMatchObject({ hasAccess: false, needsPlan: true, programmeLimit: 0 });
+    expect(accessFor({ role: "user" }, NOW)).toMatchObject({ hasAccess: false, needsPlan: true, programmeLimit: 0 });
   });
 
   it("allows 5 programmes and no trainer on the free trial", () => {
     const user = {
-      role: "basic",
+      role: "user",
       subscription: { plan: PLAN_KEYS.TRIAL, status: "trialing", trialEndsAt: new Date(NOW + 3.5 * DAY).toISOString() },
     };
     expect(accessFor(user, NOW)).toMatchObject({
@@ -124,7 +124,7 @@ describe("trainer plans", () => {
 
 describe("in-person clients", () => {
   const inPerson = (extra = {}) => ({
-    role: "client",
+    role: "user",
     ptUserId: "pt1",
     subscription: { plan: "in_person", status: "active", startedAt: past },
     ...extra,
@@ -167,7 +167,7 @@ describe("isBillingExempt", () => {
   it("is true only for admins", () => {
     expect(isBillingExempt({ role: "admin" })).toBe(true);
     expect(isBillingExempt({ role: "pt" })).toBe(false);
-    expect(isBillingExempt({ role: "basic" })).toBe(false);
+    expect(isBillingExempt({ role: "user" })).toBe(false);
     expect(isBillingExempt(null)).toBe(false);
   });
 });
@@ -190,7 +190,7 @@ describe("formatPrice", () => {
 describe("mayHaveTrainer", () => {
   // A paid month that's run out, waiting for the member's next visit to renew.
   const dueToRenew = (plan, sub = {}) => ({
-    role: "basic",
+    role: "user",
     subscription: { plan, status: "active", currentPeriodStart: past, currentPeriodEnd: past, ...sub },
   });
 
@@ -207,11 +207,11 @@ describe("mayHaveTrainer", () => {
   it("refuses Basic, failed payments, and no plan", () => {
     expect(mayHaveTrainer(active("basic"), NOW)).toBe(false);
     expect(mayHaveTrainer(dueToRenew("pro", { status: "past_due" }), NOW)).toBe(false);
-    expect(mayHaveTrainer({ role: "basic" }, NOW)).toBe(false);
+    expect(mayHaveTrainer({ role: "user" }, NOW)).toBe(false);
   });
 
   it("refuses a released in-person client", () => {
-    expect(mayHaveTrainer({ role: "client", subscription: { plan: "in_person", status: "active" } }, NOW)).toBe(false);
+    expect(mayHaveTrainer({ role: "user", subscription: { plan: "in_person", status: "active" } }, NOW)).toBe(false);
   });
 });
 

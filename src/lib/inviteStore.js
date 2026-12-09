@@ -44,7 +44,7 @@ export async function removeInvite(pt, inviteId) {
   );
 }
 
-// Makes `user` the in-person client of `pt`: role "client", linked to the
+// Makes `user` the in-person client of `pt`: a user (role), linked to the
 // PT, on the free in-person plan (replacing any plan of their own). Only if
 // they don't have a different PT already. Returns the updated row, or null
 // if they'd been taken on by someone else meanwhile.
@@ -56,12 +56,12 @@ export async function makeInPersonClient(user, pt, now = Date.now()) {
         TableName: TABLES.users,
         Key: { userId: user.userId },
         UpdateExpression:
-          "SET #role = :client, ptUserId = :pt, ptAssignedAt = if_not_exists(ptAssignedAt, :now), subscription = :sub, " +
+          "SET #role = :user, ptUserId = :pt, ptAssignedAt = if_not_exists(ptAssignedAt, :now), subscription = :sub, " +
           "billingVersion = if_not_exists(billingVersion, :zero) + :one, updatedAt = :now",
         ConditionExpression: "attribute_exists(userId) AND (attribute_not_exists(ptUserId) OR ptUserId = :pt)",
         ExpressionAttributeNames: { "#role": "role" },
         ExpressionAttributeValues: {
-          ":client": ROLES.CLIENT,
+          ":user": ROLES.USER,
           ":pt": pt.userId,
           ":now": nowIso,
           ":sub": { plan: PLAN_KEYS.IN_PERSON, status: SUBSCRIPTION_STATUS.ACTIVE, startedAt: nowIso },

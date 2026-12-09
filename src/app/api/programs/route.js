@@ -8,6 +8,7 @@ import { canManageUser, isProgramManager, listAllPrograms, listProgramsForOwner,
 import { PROGRAM_LEADS } from "../../../lib/programLead";
 import { programmeAllowance, requireAccess } from "../../../lib/subscriptions";
 import { withLogging } from "../../../lib/apiHandler";
+import { accessFor, isInPerson } from "../../../lib/billing";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -75,7 +76,8 @@ export const POST = withLogging("POST /api/programs", async (request) => {
   if (forSelf) {
     const denied = requireAccess(user);
     if (denied) return denied;
-    if (user.role === ROLES.CLIENT) {
+    // In-person clients run what their PT builds (their plan allows none of their own).
+    if (isInPerson(accessFor(user).plan)) {
       return NextResponse.json(
         { error: "Your trainer builds your programmes — ask them for a new one.", code: "in_person_client" },
         { status: 403 }

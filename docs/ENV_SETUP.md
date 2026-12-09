@@ -152,20 +152,33 @@ data.
 ## User roles
 
 Every user gets a row in the `*-users` table (keyed by their Cognito
-`sub`) the first time they sign in, with `role` = `basic`. To make someone
+`sub`) the first time they sign in, with `role` = `user`. There are three
+roles — `user`, `pt` and `admin`. To make someone
 a PT or admin, an admin can change it from Admin mode → Users, or you can
 edit that row's `role` attribute directly in DynamoDB to `pt` or `admin`.
 The very first admin has to be set in DynamoDB, since nobody can reach the
 Users page until then (and admins can't change their own role).
 
-Roles decide which modes appear in the header's mode switcher: basic users
+Roles decide which modes appear in the header's mode switcher: users
 only get User mode (and no switcher), PTs get User + Trainer, admins get
 User + Trainer + Admin. The exercise library lives under Admin mode, and
 its write API routes are admin-only. Server routes gate on roles with
 `requireRole(request, [ROLES.ADMIN])` from `src/lib/users.js`.
 
-There's also `client`: an **in-person client**, invited by their PT (see
-below). They get User mode only.
+What a user can do inside User mode comes from their **plan**, not their
+role (`accessFor` in `src/lib/billing.js`): Trial and Basic can build 5
+programmes (plus packs), Pro is unlimited and comes with a PT and chat, and
+the free `in_person` plan (see below) runs only what their PT builds, with
+chat.
+
+Rows written before this had `basic` or `client` roles. Both are read as
+`user` (`roleOf` in `src/lib/profile.js`), and this rewrites them:
+
+```
+AWS_PROFILE=sam-personal node scripts/migrate-roles.js dev            # dry run
+AWS_PROFILE=sam-personal node scripts/migrate-roles.js dev --apply
+AWS_PROFILE=sam-personal node scripts/migrate-roles.js prod --apply
+```
 
 Profile pictures are uploaded to the exercise-media bucket under
 `avatars/<userId>/`.
@@ -176,7 +189,7 @@ A PT invites someone from Trainer mode → "Invite an in-person client" (email,
 optional name). The invitee opens the link (`/join?pt=…&code=…`), creates
 an account (or signs in) **with that email**, and accepts. They then:
 
-- have role `client` and the free `in_person` plan — their PT's plan covers
+- are a `user` on the free `in_person` plan — their PT's plan covers
   them, so it never renews or expires by date;
 - run the programmes their PT builds, but can't build their own;
 - can chat with their PT (and only their PT);
@@ -196,8 +209,7 @@ Rules:
   is shown to the PT just once, when it's sent.
 - **Releasing a client:** a PT releasing an in-person client (or losing them
   any other way, e.g. the PT being deleted) ends the client's free access.
-  They're then asked to choose a plan of their own, which makes them a
-  `basic` member again.
+  They're then asked to choose a plan of their own.
 - **Paying members:** a paying member who accepts an invite has their own
   plan replaced, and isn't charged again.
 

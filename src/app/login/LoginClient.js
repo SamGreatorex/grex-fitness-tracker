@@ -13,6 +13,7 @@ import {
 } from "aws-amplify/auth";
 import { useAuth } from "../../components/AuthProvider";
 import PasswordRequirements from "../../components/PasswordRequirements";
+import PasswordInput from "../../components/PasswordInput";
 import { meetsPasswordRules, passwordErrorMessage } from "../../lib/password";
 import PlanPicker, { AudienceSwitch } from "../../components/PlanPicker";
 import { SIGNUP_PLAN_KEY, safeRedirect } from "../../lib/loginRedirect";
@@ -344,9 +345,8 @@ export default function LoginClient() {
               </label>
               <label className={styles.field}>
                 <span className={styles.label}>New password</span>
-                <input
+                <PasswordInput
                   className={styles.input}
-                  type="password"
                   autoComplete="new-password"
                   required
                   value={resetNewPassword}
@@ -356,9 +356,8 @@ export default function LoginClient() {
               <PasswordRequirements password={resetNewPassword} />
               <label className={styles.field}>
                 <span className={styles.label}>Confirm new password</span>
-                <input
+                <PasswordInput
                   className={styles.input}
-                  type="password"
                   autoComplete="new-password"
                   required
                   value={resetConfirmPassword}
@@ -382,9 +381,8 @@ export default function LoginClient() {
             <form onSubmit={handleNewPassword} className={styles.form}>
               <label className={styles.field}>
                 <span className={styles.label}>New password</span>
-                <input
+                <PasswordInput
                   className={styles.input}
-                  type="password"
                   autoComplete="new-password"
                   required
                   minLength={8}
@@ -446,7 +444,7 @@ export default function LoginClient() {
                   </label>
                   <label className={styles.field}>
                     <span className={styles.label}>Password</span>
-                    <input className={styles.input} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <PasswordInput className={styles.input} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
                   </label>
                   <button type="button" className={`${styles.linkButton} ${styles.forgotLink}`} onClick={startForgot}>
                     Forgot password?
@@ -481,7 +479,7 @@ export default function LoginClient() {
                   </label>
                   <label className={styles.field}>
                     <span className={styles.label}>Password</span>
-                    <input className={styles.input} type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <PasswordInput className={styles.input} autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
                   </label>
                   {error && <div className={styles.error}>{error}</div>}
                   <button type="submit" disabled={busy} className={styles.button}>

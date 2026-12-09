@@ -9,10 +9,10 @@ const pt = (plan = "pt_starter", extra = {}) => ({
   subscription: { plan, status: "active", currentPeriodEnd: FUTURE },
   ...extra,
 });
-const free = (n) => ({ userId: `f${n}`, role: "client", ptUserId: "pt1", subscription: { plan: "in_person", status: "active" } });
+const free = (n) => ({ userId: `f${n}`, role: "user", ptUserId: "pt1", subscription: { plan: "in_person", status: "active" } });
 const online = (n, ptUserId = "pt1") => ({
   userId: `o${n}`,
-  role: "basic",
+  role: "user",
   ptUserId,
   subscription: { plan: "pro", status: "active", currentPeriodEnd: FUTURE },
 });
@@ -20,7 +20,7 @@ const online = (n, ptUserId = "pt1") => ({
 describe("isOnlineUser", () => {
   it("is members who pay for themselves, not staff or in-person clients", () => {
     expect(isOnlineUser(online(1))).toBe(true);
-    expect(isOnlineUser({ userId: "x", role: "basic" })).toBe(true);
+    expect(isOnlineUser({ userId: "x", role: "user" })).toBe(true);
     expect(isOnlineUser(free(1))).toBe(false);
     expect(isOnlineUser(pt())).toBe(false);
     expect(isOnlineUser({ userId: "a", role: "admin" })).toBe(false);
@@ -38,7 +38,7 @@ describe("isTrainerListed", () => {
     expect(isTrainerListed(pt())).toBe(true);
     expect(isTrainerListed({ role: "admin" }, 0)).toBe(false);
     expect(isTrainerListed({ role: "admin" }, 2)).toBe(true);
-    expect(isTrainerListed({ role: "basic" }, 3)).toBe(false);
+    expect(isTrainerListed({ role: "user" }, 3)).toBe(false);
   });
 });
 
@@ -83,6 +83,7 @@ describe("adminUserView", () => {
     const view = adminUserView(
       {
         userId: "pt1",
+        role: "pt",
         invitesVersion: 3,
         clientInvites: [
           { id: "a", codeHash: "x", expiresAt: "2026-12-01T00:00:00.000Z" },
@@ -91,10 +92,15 @@ describe("adminUserView", () => {
       },
       now
     );
-    expect(view).toEqual({ userId: "pt1", pendingInvites: 1 });
+    expect(view).toEqual({ userId: "pt1", role: "pt", pendingInvites: 1 });
   });
 
   it("leaves users without invites alone", () => {
-    expect(adminUserView({ userId: "u1", role: "basic" })).toEqual({ userId: "u1", role: "basic" });
+    expect(adminUserView({ userId: "u1", role: "user" })).toEqual({ userId: "u1", role: "user" });
+  });
+
+  it("shows old basic and client roles as user", () => {
+    expect(adminUserView({ userId: "u1", role: "basic" }).role).toBe("user");
+    expect(adminUserView({ userId: "u2", role: "client" }).role).toBe("user");
   });
 });

@@ -8,7 +8,7 @@ vi.mock("../../src/lib/users", () => ({ getRequestUser: vi.fn(async () => state.
 vi.mock("../../src/lib/trainerClients", () => ({ checkRoomForClient: vi.fn(async () => state.room) }));
 vi.mock("../../src/lib/inviteStore", () => ({
   getUserRow: vi.fn(async (id) => (state.pt?.userId === id ? state.pt : null)),
-  makeInPersonClient: vi.fn(async (user, pt) => (state.made = { ...user, role: "client", ptUserId: pt.userId })),
+  makeInPersonClient: vi.fn(async (user, pt) => (state.made = { ...user, role: "user", ptUserId: pt.userId })),
   removeInvite: vi.fn(async () => {}),
 }));
 
@@ -37,7 +37,7 @@ describe("accepting an invite", () => {
     const res = await accept();
 
     expect(res.status).toBe(200);
-    expect((await res.json()).user).toMatchObject({ role: "client", ptUserId: "pt1" });
+    expect((await res.json()).user).toMatchObject({ role: "user", ptUserId: "pt1" });
     expect(removeInvite).toHaveBeenCalledWith(state.pt, state.pt.clientInvites[0].id);
   });
 

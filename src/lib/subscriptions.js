@@ -259,8 +259,6 @@ function planAction(user, action, body, now, clientCount = 0) {
         changes: withTrainerCheck({
           trialUsedAt: nowIso,
           ...(asTrainer && user.role !== ROLES.PT && { role: ROLES.PT }),
-          // An in-person client starting a trial of their own is a member now.
-          ...(!asTrainer && user.role === ROLES.CLIENT && { role: ROLES.BASIC }),
           subscription: {
             plan: planKey,
             status: SUBSCRIPTION_STATUS.TRIALING,
@@ -288,14 +286,9 @@ function planAction(user, action, body, now, clientCount = 0) {
             `Release ${clientCount - plan.clientLimit} first, or choose a bigger plan.`
         );
       }
-      // A trainer plan makes them a PT; an in-person client choosing a member
-      // plan of their own becomes a member.
-      const becomesTrainer =
-        plan.audience === AUDIENCES.TRAINER && user.role !== ROLES.PT
-          ? { role: ROLES.PT }
-          : plan.audience === AUDIENCES.MEMBER && user.role === ROLES.CLIENT
-            ? { role: ROLES.BASIC }
-            : {};
+      // A trainer plan makes them a PT. (Anyone else stays a user — their
+      // plan, not their role, decides what they can do.)
+      const becomesTrainer = plan.audience === AUDIENCES.TRAINER && user.role !== ROLES.PT ? { role: ROLES.PT } : {};
       const paidAndLive = live && sub.status === SUBSCRIPTION_STATUS.ACTIVE;
       const current = paidAndLive ? PLANS[sub.plan] : null;
 

@@ -2,24 +2,29 @@
 
 import { MEASUREMENT_KEYS } from "./measurements";
 
-// Everyone signs up as BASIC. Choosing a trainer plan makes them a PT;
-// accepting a PT's invite makes them an in-person CLIENT (their PT pays,
-// they run the programmes their PT builds and can chat with them — no
-// building their own); choosing a member plan of their own makes a client BASIC again.
-// Admins can change anyone's role from Admin → Users.
+// Roles only decide which modes someone can enter. Everyone signs up as a
+// USER; choosing a trainer plan makes them a PT; admins can change anyone's
+// role from Admin → Users. What a user can do in the app — build
+// programmes, have a PT, chat — comes from their plan (see accessFor in
+// billing.js): Trial, Basic, Pro, or the free in-person plan a PT's invite
+// gives them.
 export const ROLES = {
-  BASIC: "basic",
-  CLIENT: "client",
+  USER: "user",
   PT: "pt",
   ADMIN: "admin",
 };
 
 export const ROLE_LABELS = {
-  [ROLES.BASIC]: "Basic",
-  [ROLES.CLIENT]: "In-person client",
+  [ROLES.USER]: "User",
   [ROLES.PT]: "PT",
   [ROLES.ADMIN]: "Admin",
 };
+
+// Rows written before there were three roles say "basic" or "client" (an
+// in-person client, now just their plan) — both are users.
+// scripts/migrate-roles.js rewrites them.
+const LEGACY_USER_ROLES = ["basic", "client"];
+export const roleOf = (user) => (!user?.role || LEGACY_USER_ROLES.includes(user.role) ? ROLES.USER : user.role);
 
 // Modes are the app's top-level areas, switched from the header dropdown.
 // Which ones a user can enter depends on their role. The current mode is
@@ -43,8 +48,7 @@ export const MODE_HOME = {
 };
 
 const MODES_BY_ROLE = {
-  [ROLES.BASIC]: [MODES.USER],
-  [ROLES.CLIENT]: [MODES.USER],
+  [ROLES.USER]: [MODES.USER],
   [ROLES.PT]: [MODES.USER, MODES.TRAINER],
   [ROLES.ADMIN]: [MODES.USER, MODES.TRAINER, MODES.ADMIN],
 };

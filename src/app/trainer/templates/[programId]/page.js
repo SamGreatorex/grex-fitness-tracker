@@ -5,10 +5,14 @@ import { useParams } from "next/navigation";
 import { api } from "../../../../lib/apiClient";
 import AppHeader from "../../../../components/AppHeader";
 import ProgrammeBuilder from "../../../../components/ProgrammeBuilder";
+import { useAuth } from "../../../../components/AuthProvider";
+import { ROLES } from "../../../../lib/profile";
+import { isGlobalTemplate } from "../../../../lib/templateScope";
 import styles from "../../page.module.css";
 
 export default function EditTemplatePage() {
   const { programId } = useParams();
+  const { profile } = useAuth();
   const [template, setTemplate] = useState(null);
   const [error, setError] = useState("");
 
@@ -34,6 +38,8 @@ export default function EditTemplatePage() {
           <p className={styles.error}>{error}</p>
         ) : !template ? (
           <p className={styles.empty}>Loading template…</p>
+        ) : isGlobalTemplate(template) && profile?.role !== ROLES.ADMIN ? (
+          <p className={styles.empty}>This is a global template — only admins can change it.</p>
         ) : (
           <ProgrammeBuilder isTemplate program={template} backHref="/trainer/templates" />
         )}

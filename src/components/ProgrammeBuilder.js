@@ -6,6 +6,7 @@ import { api } from "../lib/apiClient";
 import ExercisePicker from "./ExercisePicker";
 import { EXERCISE_TYPES, isCardio, minutesToSeconds, secondsToMinutes } from "../lib/exerciseTypes";
 import { PROGRAM_LEADS } from "../lib/programLead";
+import { isGlobalTemplate } from "../lib/templateScope";
 import { LIFT_UNITS, kgToLb } from "../lib/units";
 import { EXERCISE_NOTE_MAX_LENGTH, exerciseNoteKey } from "../lib/exerciseNotes";
 import styles from "./ProgrammeBuilder.module.css";
@@ -235,8 +236,12 @@ export default function ProgrammeBuilder({
     setError("");
     setNotice("");
     try {
-      await api.post("/api/programs", { ...buildPayload(), name, isTemplate: true });
-      setNotice(`Saved "${name.trim()}" as a template.`);
+      const { program: saved } = await api.post("/api/programs", { ...buildPayload(), name, isTemplate: true });
+      setNotice(
+        isGlobalTemplate(saved)
+          ? `Saved "${name.trim()}" as a global template — every user and trainer can use it.`
+          : `Saved "${name.trim()}" to your templates.`
+      );
     } catch (err) {
       setError(err.message || "Could not save the template.");
     } finally {

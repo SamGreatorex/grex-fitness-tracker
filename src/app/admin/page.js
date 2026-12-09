@@ -11,6 +11,11 @@ const SECTIONS = [
     description: "Add, edit and remove exercises, their media and muscle tags.",
   },
   {
+    href: "/trainer/templates",
+    title: "Programme templates",
+    description: "Create global templates for everyone, browse trainers' templates and make them global.",
+  },
+  {
     href: "/admin/users",
     title: "Users",
     description: "See everyone who has signed up and change their role (Basic, PT, Admin).",

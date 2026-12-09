@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../../../components/AuthProvider";
 import AppHeader from "../../../components/AppHeader";
 import ProgrammeBuilder from "../../../components/ProgrammeBuilder";
+import { useTemplatePicker } from "../../../components/TemplatePicker";
 import { useBilling } from "../../../lib/useBilling";
 import { formatPrice } from "../../../lib/billing";
 import styles from "../builder.module.css";
@@ -18,6 +19,8 @@ export default function NewOwnProgrammePage() {
   const router = useRouter();
   const { user, loading: sessionLoading } = useAuth();
   const { data } = useBilling();
+  // Global templates (plus a trainer's own) to start from.
+  const { templateId, template, picker } = useTemplatePicker();
 
   useEffect(() => {
     if (!sessionLoading && !user) router.replace(loginHref());
@@ -57,7 +60,9 @@ export default function NewOwnProgrammePage() {
               Build your own — pick the days and exercises, then start it from your programmes.
               {limit != null && ` (${data.programmes.used} of ${limit} built.)`}
             </p>
-            <ProgrammeBuilder selfBuilt ownerUserId={user.userId} backHref="/" />
+            {picker}
+            {/* Remounts on each pick, so the form starts fresh from that template. */}
+            <ProgrammeBuilder key={templateId || "blank"} selfBuilt ownerUserId={user.userId} template={template} backHref="/" />
           </>
         )}
       </main>

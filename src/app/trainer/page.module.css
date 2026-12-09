@@ -218,6 +218,34 @@ a.row:focus-visible {
   margin: 0;
 }
 
+.globalBadge {
+  margin-left: 0.4rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* A template row, with an admin's Make global/private button beside it. */
+.templateItem {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.templateItem > .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.templateSection {
+  margin-top: 1.5rem;
+  margin-bottom: 0.25rem;
+}
+
 /* "Start from a template" on a client's new programme. */
 .templatePicker {
   display: flex;

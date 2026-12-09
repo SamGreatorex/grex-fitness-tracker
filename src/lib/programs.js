@@ -8,6 +8,9 @@ import { PROGRAM_LEADS, isTrainerLed } from "./programLead";
 import { slugify } from "./slugify";
 import { EXERCISE_NOTE_MAX_LENGTH, exerciseNoteKey } from "./exerciseNotes";
 import { LIFT_UNITS, kgToLb, lbToKg } from "./units";
+import { TEMPLATE_SCOPES, isGlobalTemplate } from "./templateScope";
+
+export { TEMPLATE_SCOPES, isGlobalTemplate };
 
 // Programmes belong to exactly one user (ownerUserId). A PT can create and
 // edit programmes only for their own clients (users whose ptUserId is the
@@ -19,10 +22,24 @@ import { LIFT_UNITS, kgToLb, lbToKg } from "./units";
 // themselves (always user-led); they can change and delete those, and
 // their PT can too.
 //
-// Templates (isTemplate: true) have no owner: they're a library shared by
-// every PT and admin, copied into a client's programme to start from. Only
-// their creator (or an admin) may edit or delete one, and nobody runs them.
+// Templates (isTemplate: true) have no owner: they're copied into a
+// programme to start from, and nobody runs them. Each has a templateScope:
+//  - "global": made by an admin (or a trainer's template an admin promoted).
+//    Everyone sees these — users start their own programmes from them, PTs
+//    their clients'. Only admins edit or delete them.
+//  - "trainer": a PT's own. Only that PT (and admins) see, edit or delete it.
+// Admins see every template. Templates saved before scopes existed have no
+// templateScope and read as "trainer" (scripts/migrate-template-scopes.js
+// sets admin-made ones to "global").
 export const PROGRAM_MANAGER_ROLES = [ROLES.PT, ROLES.ADMIN];
+
+
+// Whether `user` may see (and start a programme from) this template.
+export function canSeeTemplate(user, template) {
+  if (!user || !template?.isTemplate) return false;
+  if (user.role === ROLES.ADMIN || isGlobalTemplate(template)) return true;
+  return isProgramManager(user) && template.createdBy === user.userId;
+}
 
 // A PT on a live trainer plan, or an admin. (A PT whose plan has lapsed
 // keeps their clients but can't manage them until they choose a plan.)
@@ -41,12 +58,16 @@ export async function canManageUser(manager, targetUserId) {
 
 export async function canAccessProgram(user, program) {
   if (!user || !program) return false;
-  if (program.isTemplate) return isProgramManager(user);
+  if (program.isTemplate) return canSeeTemplate(user, program);
   return program.ownerUserId === user.userId || canManageUser(user, program.ownerUserId);
 }
 
+// Admins edit any template; a PT only their own trainer templates (not one
+// that's been made global).
 export function canEditTemplate(user, template) {
-  return isProgramManager(user) && (user.role === ROLES.ADMIN || template.createdBy === user.userId);
+  if (!user) return false;
+  if (user.role === ROLES.ADMIN) return true;
+  return !isGlobalTemplate(template) && isProgramManager(user) && template.createdBy === user.userId;
 }
 
 // A programme the owner built for themselves (rather than their PT or an
@@ -128,6 +149,12 @@ export async function listProgramsForOwner(ownerUserId) {
     ExclusiveStartKey = page.LastEvaluatedKey;
   } while (ExclusiveStartKey);
   return sortPrograms(programs);
+}
+
+// The templates `user` may see: every one for admins; global ones plus
+// their own for PTs; global ones for everyone else.
+export async function listTemplatesFor(user) {
+  return (await listTemplates()).filter((t) => canSeeTemplate(user, t));
 }
 
 // Every template. They have no ownerUserId, so they aren't in OwnerIndex —

@@ -4,7 +4,15 @@ import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLES } from "../../../lib/dynamo";
 import { getRequestUser } from "../../../lib/users";
 import { ROLES } from "../../../lib/profile";
-import { canManageUser, isProgramManager, listAllPrograms, listProgramsForOwner, listTemplates, normaliseProgramInput } from "../../../lib/programs";
+import {
+  TEMPLATE_SCOPES,
+  canManageUser,
+  isProgramManager,
+  listAllPrograms,
+  listProgramsForOwner,
+  listTemplatesFor,
+  normaliseProgramInput,
+} from "../../../lib/programs";
 import { PROGRAM_LEADS } from "../../../lib/programLead";
 import { programmeAllowance, requireAccess } from "../../../lib/subscriptions";
 import { withLogging } from "../../../lib/apiHandler";
@@ -17,7 +25,8 @@ export const dynamic = "force-dynamic";
 
 // Default: the caller's own programmes.
 // ?userId=X — a client's programmes (their PT, or an admin).
-// ?scope=templates — the shared template library (PTs and admins).
+// ?scope=templates — the templates the caller may see: global ones for
+//   everyone, plus a PT's own; every template for admins.
 // ?scope=all — every programme (admins only; used by the exercise library's
 //   "used in" view).
 export const GET = withLogging("GET /api/programs", async (request) => {
@@ -27,8 +36,7 @@ export const GET = withLogging("GET /api/programs", async (request) => {
   const { searchParams } = new URL(request.url);
 
   if (searchParams.get("scope") === "templates") {
-    if (!isProgramManager(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    return NextResponse.json({ programs: await listTemplates() });
+    return NextResponse.json({ programs: await listTemplatesFor(user) });
   }
 
   if (searchParams.get("scope") === "all") {
@@ -45,6 +53,7 @@ export const GET = withLogging("GET /api/programs", async (request) => {
 });
 
 // A PT or admin saves a template (no owner) with { isTemplate: true, ...fields }.
+// An admin's is global (shared with everyone); a PT's is theirs alone.
 // A PT creates a programme for one of their clients (admins: anyone): { ownerUserId, name, goal,
 // ledBy ("user" | "trainer"), durationWeeks, days: [{ label, subtitle, exercises: [{ name, targetSets,
 // targetReps, restSeconds }] }] }.
@@ -104,7 +113,12 @@ export const POST = withLogging("POST /api/programs", async (request) => {
     programId: randomUUID(),
     // Templates have no owner, which keeps them out of OwnerIndex (and so
     // out of every client's programme list).
-    ...(isTemplate ? { isTemplate: true } : { ownerUserId }),
+    ...(isTemplate
+      ? {
+          isTemplate: true,
+          templateScope: user.role === ROLES.ADMIN ? TEMPLATE_SCOPES.GLOBAL : TEMPLATE_SCOPES.TRAINER,
+        }
+      : { ownerUserId }),
     ...fields,
     createdBy: user.userId,
     createdByName: user.name || user.email,

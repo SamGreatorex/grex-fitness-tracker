@@ -1,0 +1,14 @@
+/* "Start from a template" above a new programme's builder. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* The Dropdown sets its own font; don't inherit the bold label. */
+.picker > div {
+  font-weight: 400;
+}

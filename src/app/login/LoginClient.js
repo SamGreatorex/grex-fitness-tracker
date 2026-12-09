@@ -113,6 +113,10 @@ export default function LoginClient() {
     e.preventDefault();
     setBusy(true);
     setError("");
+    if (!meetsPasswordRules(newPassword)) {
+      setBusy(false);
+      return setError("Your new password doesn't meet the requirements.");
+    }
     try {
       const result = await confirmSignIn({ challengeResponse: newPassword });
       if (result.isSignedIn) {
@@ -132,6 +136,10 @@ export default function LoginClient() {
     e.preventDefault();
     setBusy(true);
     setError("");
+    if (!meetsPasswordRules(password)) {
+      setBusy(false);
+      return setError("Your password doesn't meet the requirements.");
+    }
     if (joining) sessionStorage.removeItem(SIGNUP_PLAN_KEY);
     else sessionStorage.setItem(SIGNUP_PLAN_KEY, signupPlan);
     try {
@@ -390,6 +398,7 @@ export default function LoginClient() {
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
               </label>
+              <PasswordRequirements password={newPassword} />
               {error && <div className={styles.error}>{error}</div>}
               <button type="submit" disabled={busy} className={styles.button}>
                 {busy ? "Saving…" : "Set password & sign in"}
@@ -481,6 +490,7 @@ export default function LoginClient() {
                     <span className={styles.label}>Password</span>
                     <PasswordInput className={styles.input} autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
                   </label>
+                  <PasswordRequirements password={password} />
                   {error && <div className={styles.error}>{error}</div>}
                   <button type="submit" disabled={busy} className={styles.button}>
                     {busy

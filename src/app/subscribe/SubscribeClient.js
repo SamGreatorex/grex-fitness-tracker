@@ -206,7 +206,7 @@ export default function SubscribeClient() {
       ) : (
         <header className={styles.bareHeader}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/f4tf-mark.png" alt="Fit4 The Future" width={680} height={352} className={styles.logo} />
+          <img src="/f4tf-mark.png" alt="Fit4 The Future Online" width={680} height={474} className={styles.logo} />
           <button type="button" className={styles.signOut} onClick={signOut}>
             Sign out
           </button>

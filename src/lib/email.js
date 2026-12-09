@@ -21,11 +21,11 @@ export async function sendInviteEmail({ to, trainerName, clientName, link, expir
   const trainer = trainerName || "Your personal trainer";
   const hello = clientName ? `Hi ${clientName},` : "Hi,";
   const until = new Date(expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  const subject = `${trainer} has invited you to Fit4 The Future`;
+  const subject = `${trainer} has invited you to Fit4 The Future Online`;
   const text = [
     hello,
     "",
-    `${trainer} has invited you to train with them on Fit4 The Future. They'll set up your programmes, and you can run them and track your progress in the app. It's free for you — your trainer covers it.`,
+    `${trainer} has invited you to train with them on Fit4 The Future Online. They'll set up your programmes, and you can run them and track your progress in the app. It's free for you — your trainer covers it.`,
     "",
     `Accept the invite: ${link}`,
     "",
@@ -34,7 +34,7 @@ export async function sendInviteEmail({ to, trainerName, clientName, link, expir
     "If you weren't expecting this, you can ignore it.",
   ].join("\n");
   const html = `<p>${escapeHtml(hello)}</p>
-<p>${escapeHtml(trainer)} has invited you to train with them on Fit4 The Future. They'll set up your programmes, and you can run them and track your progress in the app. It's free for you — your trainer covers it.</p>
+<p>${escapeHtml(trainer)} has invited you to train with them on Fit4 The Future Online. They'll set up your programmes, and you can run them and track your progress in the app. It's free for you — your trainer covers it.</p>
 <p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#db2727;color:#fff;border-radius:999px;text-decoration:none;font-weight:600">Accept the invite</a></p>
 <p>Sign up (or sign in) with this email address. The invite works until ${escapeHtml(until)}.</p>
 <p style="color:#666">If you weren't expecting this, you can ignore it.</p>`;

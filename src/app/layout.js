@@ -19,7 +19,7 @@ const spinnaker = Spinnaker({
 });
 
 export const metadata = {
-  title: "F4TF Fitness Tracker",
+  title: "F4TF Online Fitness Tracker",
   description: "Gym programs, workouts and progress tracking",
   appleWebApp: {
     capable: true,

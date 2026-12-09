@@ -61,7 +61,7 @@ export default function JoinClient() {
     <main className={styles.page}>
       <div className={styles.card}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/f4tf-mark.png" alt="Fit4 The Future" width={680} height={352} className={styles.logo} />
+        <img src="/f4tf-mark.png" alt="Fit4 The Future Online" width={680} height={474} className={styles.logo} />
 
         {loadError ? (
           <>

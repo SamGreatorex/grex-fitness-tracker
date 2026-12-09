@@ -48,10 +48,10 @@ export default function AppHeader({ backHref, backLabel }) {
             ← {backLabel || "Back"}
           </Link>
         ) : (
-          <Link href="/" className={styles.brand} aria-label="Fit4 The Future — home">
+          <Link href="/" className={styles.brand} aria-label="Fit4 The Future Online — home">
             {/* The F4TF logo without its tagline (unreadable at this size). */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/f4tf-mark.png" alt="Fit4 The Future" width={680} height={352} className={styles.brandLogo} />
+            <img src="/f4tf-mark.png" alt="Fit4 The Future Online" width={680} height={474} className={styles.brandLogo} />
           </Link>
         )}
       </div>

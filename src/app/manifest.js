@@ -1,6 +1,6 @@
 export default function manifest() {
   return {
-    name: "F4TF Fitness Tracker",
+    name: "F4TF Online Fitness Tracker",
     short_name: "F4TF",
     description: "Gym programs, workouts and progress tracking",
     start_url: "/",

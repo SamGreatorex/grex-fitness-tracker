@@ -297,7 +297,7 @@ export default function LoginClient() {
       <div className={styles.shell}>
         <div className={styles.wordmark}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/f4tf-logo.png" alt="Fit4 The Future" width={814} height={456} className={styles.logo} />
+          <img src="/f4tf-logo.png" alt="Fit4 The Future Online" width={814} height={544} className={styles.logo} />
           <span className={styles.wordmarkTag}>Fitness tracker</span>
         </div>
         <div className={styles.card}>

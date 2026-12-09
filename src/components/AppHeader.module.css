@@ -17,7 +17,9 @@
   overflow: hidden;
 }
 
-/* F4TF logo (public/f4tf-mark.png), black background like the header. */
+/* F4TF Online logo (public/f4tf-mark.png), black background like the header.
+   Taller than the plain mark to fit the ONLINE band; heights keep the
+   F4TF letters the size they were. */
 .brand {
   display: inline-flex;
   align-items: center;
@@ -26,13 +28,13 @@
 
 .brandLogo {
   display: block;
-  height: 42px;
+  height: 57px;
   width: auto;
 }
 
 @media (max-width: 380px) {
   .brandLogo {
-    height: 36px;
+    height: 48px;
   }
 }
 

@@ -1,5 +1,5 @@
 .main {
-  max-width: 720px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 1.75rem 1.25rem 3rem;
   padding-bottom: max(3rem, env(safe-area-inset-bottom));
@@ -48,11 +48,6 @@
 .toolbar .select {
   width: 150px;
 }
-
-/* "3 Trial · 5 Basic · 2 Pro …" — each a filter toggle. */
-
-
-
 
 
 /* Plan badge + "Renews 8 Nov · £10.99/month" under each user. */
@@ -134,103 +129,6 @@
   opacity: 0.65;
 }
 
-.list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.9rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--card-bg);
-}
-
-.info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.name {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-weight: 700;
-}
-
-.you {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--border);
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-.email {
-  font-size: 0.85rem;
-  opacity: 0.65;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.details {
-  margin-top: 4px;
-  font-size: 0.8rem;
-}
-
-.details summary {
-  cursor: pointer;
-  opacity: 0.7;
-  width: fit-content;
-}
-
-.details dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  margin-top: 6px;
-}
-
-.details dt {
-  opacity: 0.6;
-}
-
-.details dd {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.controls {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  flex-shrink: 0;
-}
-
-.controlLabel {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.7rem;
-}
-
-.controlLabel span {
-  opacity: 0.6;
-}
-
-.controlLabel .select {
-  width: 140px;
-}
-
 .notice {
   font-size: 0.85rem;
   color: #4ade80;
@@ -307,7 +205,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  margin-top: 0.4rem;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -361,13 +258,6 @@
   background: #f87171;
 }
 
-.ptName {
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  font-size: 0.88rem;
-  font-weight: 600;
-}
 
 .clientList summary {
   cursor: pointer;
@@ -413,4 +303,401 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- Users table ----
+   A real table on wider screens; on phones each user becomes a block of
+   labelled lines (label left, value right) so nothing scrolls sideways. */
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.86rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+.table thead th {
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.table td,
+.table tbody th {
+  padding: 0.7rem 0.75rem;
+  text-align: left;
+  vertical-align: middle;
+  font-weight: inherit;
+}
+
+.group + .group .row > * {
+  border-top: 1px solid var(--border);
+}
+
+.row:hover > * {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.groupOpen .row > * {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.userCell {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.nameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.you {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--border);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.email {
+  font-size: 0.8rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userCell .email {
+  max-width: 240px;
+}
+
+.planCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  max-width: 260px;
+}
+
+.planCell .planDetail {
+  line-height: 1.35;
+}
+
+.clientsCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 70px;
+  font-variant-numeric: tabular-nums;
+}
+
+.textBad {
+  color: #f87171;
+  font-weight: 700;
+}
+
+.textWarn {
+  color: #facc15;
+  font-weight: 700;
+}
+
+.roleSelect {
+  width: 128px;
+}
+
+.ptCell {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--muted);
+}
+
+.toggleCell {
+  width: 1%;
+  text-align: right !important;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  border-color: var(--foreground);
+}
+
+.toggle svg {
+  transition: transform 160ms ease-out;
+}
+
+.toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.detailsRow > td {
+  padding: 0 0.75rem 0.9rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  font-size: 0.82rem;
+}
+
+.detailsHeading {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.6rem 1.25rem;
+}
+
+.details dl > div,
+.details dt,
+.details dd {
+  min-width: 0;
+}
+
+.details dt {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.details dd {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.details .payments {
+  margin-top: 0;
+}
+
+.details .deleteButton {
+  margin-top: 0;
+  align-self: flex-start;
+}
+
+.details .trainerStats {
+  max-width: none;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- Phones and narrow tablets ---- */
+@media (max-width: 760px) {
+  .main {
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+  }
+
+  .toolbar .select {
+    flex: 1 1 140px;
+    width: auto;
+  }
+
+  .views {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .view {
+    flex-shrink: 0;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td,
+  .table tbody th {
+    display: block;
+  }
+
+  .table {
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .group {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card-bg);
+    overflow: hidden;
+  }
+
+  .group + .group {
+    margin-top: 0.6rem;
+  }
+
+  .group + .group .row > * {
+    border-top: 0;
+  }
+
+  .row:hover > *,
+  .groupOpen .row > * {
+    background: transparent;
+  }
+
+  /* Name + Details button on top, then one labelled line per field. */
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.7rem 0.8rem 0.35rem;
+  }
+
+  .table .userCell {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0 0 0.55rem;
+  }
+
+  .userCell .email {
+    max-width: none;
+  }
+
+  .table .toggleCell {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+    padding: 0 0 0.55rem 0.5rem;
+    align-self: start;
+  }
+
+  .table td[data-label] {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 40px;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--border);
+    text-align: right !important;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .planCell {
+    align-items: flex-end;
+    max-width: 70%;
+    text-align: right;
+  }
+
+  .ptCell {
+    max-width: none;
+  }
+
+  .clientsCell {
+    align-items: flex-end;
+  }
+
+  .clientsCell .meter {
+    width: 90px;
+  }
+
+  .detailsRow > td {
+    padding: 0 0.8rem 0.8rem;
+    background: transparent;
+  }
+
+  .details {
+    padding: 0.75rem;
+  }
+
+  .details dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem 1rem;
+  }
 }

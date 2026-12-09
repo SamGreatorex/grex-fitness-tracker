@@ -98,6 +98,23 @@ function TrainerStats({ stats, clients }) {
   );
 }
 
+// The Clients column in the Trainers view: places used and a small meter.
+function ClientsSummary({ stats }) {
+  const { used, limit, level } = stats;
+  if (limit == null) return <span className={styles.nowrap}>{used} · no limit</span>;
+  const pct = Math.min(100, Math.round((used / limit) * 100));
+  return (
+    <span className={styles.clientsCell}>
+      <span className={`${styles.nowrap} ${level === "full" ? styles.textBad : level === "near" ? styles.textWarn : ""}`}>
+        {used} / {limit}
+      </span>
+      <span className={styles.meter} aria-hidden="true">
+        <span className={`${styles.meterFill} ${styles[`meter_${level}`]}`} style={{ width: `${pct}%` }} />
+      </span>
+    </span>
+  );
+}
+
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const fmt = (iso) => (iso ? dateFormat.format(new Date(iso)) : "—");
 
@@ -172,6 +189,8 @@ export default function AdminUsersPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deletingUserId, setDeletingUserId] = useState(null);
+  // The one user whose details row is open.
+  const [expandedId, setExpandedId] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -393,7 +412,21 @@ export default function AdminUsersPage() {
         ) : filtered.length === 0 ? (
           <p className={styles.empty}>No users match.</p>
         ) : (
-          <ul className={styles.list}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">User</th>
+                <th scope="col">Plan</th>
+                {view === "trainers" && <th scope="col">Clients</th>}
+                <th scope="col">Role</th>
+                <th scope="col">PT</th>
+                <th scope="col" className={styles.num}>Programmes</th>
+                <th scope="col">Joined</th>
+                <th scope="col">
+                  <span className={styles.srOnly}>Details</span>
+                </th>
+              </tr>
+            </thead>
             {filtered.map((u) => {
               const isMe = u.userId === myUserId;
               const access = accessFor(u);
@@ -402,94 +435,37 @@ export default function AdminUsersPage() {
               const card = sub?.paymentMethod;
               const payments = [...(u.payments ?? [])].reverse();
               const totalPaid = payments.filter((p) => p.status === "succeeded").reduce((sum, p) => sum + p.amountPence, 0);
+              const stats = statsById[u.userId];
+              const open = expandedId === u.userId;
+              const detailsId = `user-details-${u.userId}`;
               return (
-                <li key={u.userId} className={styles.row}>
-                  <Avatar src={u.avatarUrl} name={u.name} email={u.email} size={44} />
-                  <div className={styles.info}>
-                    <span className={styles.name}>
-                      {u.name || "No name yet"}
-                      {isMe && <span className={styles.you}>You</span>}
-                    </span>
-                    <span className={styles.email}>{u.email}</span>
-                    <span className={styles.planLine}>
-                      <span className={`${styles.planBadge} ${styles[`tone_${plan.tone}`]}`}>{plan.badge}</span>
-                      <span className={styles.planDetail}>{plan.detail}</span>
-                    </span>
-                    {!access.staff && (
-                      <span className={styles.planDetail}>
-                        Programmes built: {u.programmesBuilt ?? 0}
-                        {access.programmeLimit == null ? (access.needsPlan ? "" : " · unlimited") : ` of ${access.programmeLimit}`}
+                // One <tbody> per user keeps the row and its details together.
+                <tbody key={u.userId} className={`${styles.group} ${open ? styles.groupOpen : ""}`}>
+                  <tr className={styles.row}>
+                    <th scope="row" className={styles.userCell}>
+                      <Avatar src={u.avatarUrl} name={u.name} email={u.email} size={36} />
+                      <span className={styles.who}>
+                        <span className={styles.name}>
+                          <span className={styles.nameText}>{u.name || "No name yet"}</span>
+                          {isMe && <span className={styles.you}>You</span>}
+                        </span>
+                        <span className={styles.email}>{u.email}</span>
                       </span>
+                    </th>
+                    <td data-label="Plan">
+                      <span className={styles.planCell}>
+                        <span className={`${styles.planBadge} ${styles[`tone_${plan.tone}`]}`}>{plan.badge}</span>
+                        <span className={styles.planDetail}>{plan.detail}</span>
+                      </span>
+                    </td>
+                    {view === "trainers" && (
+                      <td data-label="Clients">
+                        {stats ? <ClientsSummary stats={stats} /> : "—"}
+                      </td>
                     )}
-                    {statsById[u.userId] && <TrainerStats stats={statsById[u.userId]} clients={clientsById[u.userId] ?? []} />}
-                    <details className={styles.details}>
-                      <summary>Profile & billing</summary>
-                      <dl>
-                        <dt>Address</dt>
-                        <dd>{u.address || "—"}</dd>
-                        <dt>Height</dt>
-                        <dd>{formatHeight(u.heightCm, me?.heightUnit)}</dd>
-                        <dt>Weight</dt>
-                        <dd>{formatWeight(u.weightKg, me?.weightUnit)}</dd>
-                        <dt>Joined</dt>
-                        <dd>{u.createdAt ? dateFormat.format(new Date(u.createdAt)) : "—"}</dd>
-                        {!access.staff && (
-                          <>
-                            <dt>Plan</dt>
-                            <dd>
-                              {!sub
-                                ? "None"
-                                : currentPlanKey(sub) !== sub.plan
-                                  ? `${PLANS[currentPlanKey(sub)].name} · since ${fmt(sub.currentPeriodEnd)}`
-                                  : `${PLANS[sub.plan].name} · since ${fmt(sub.startedAt)}`}
-                            </dd>
-                            <dt>Free trial</dt>
-                            <dd>{u.trialUsedAt ? `Taken ${fmt(u.trialUsedAt)}` : "Not taken"}</dd>
-                            <dt>Card</dt>
-                            <dd>
-                              {card
-                                ? `${BRAND_LABELS[card.brand] ?? "Card"} •••• ${card.last4} · exp ${String(card.expMonth).padStart(2, "0")}/${String(card.expYear).slice(-2)}`
-                                : "—"}
-                            </dd>
-                            <dt>Extra programmes</dt>
-                            <dd>{u.extraProgrammeSlots ? `${u.extraProgrammeSlots} (bought in packs)` : "—"}</dd>
-                            <dt>Total paid</dt>
-                            <dd>{formatPrice(totalPaid)}</dd>
-                          </>
-                        )}
-                      </dl>
-                      {!access.staff && payments.length > 0 && (
-                        <ul className={styles.payments}>
-                          {payments.slice(0, 6).map((p) => (
-                            <li key={p.id}>
-                              <span>
-                                {fmt(p.at)} · {p.description}
-                              </span>
-                              <span className={p.status === "succeeded" ? undefined : styles.paymentFailed}>
-                                {p.status === "succeeded" ? formatPrice(p.amountPence) : `Failed — ${p.failureMessage ?? "declined"}`}
-                              </span>
-                            </li>
-                          ))}
-                          {payments.length > 6 && <li className={styles.planDetail}>…and {payments.length - 6} earlier</li>}
-                        </ul>
-                      )}
-                      {!isMe && (
-                        <button
-                          type="button"
-                          className={styles.deleteButton}
-                          onClick={() => deleteUser(u)}
-                          disabled={deletingUserId === u.userId}
-                        >
-                          {deletingUserId === u.userId ? "Deleting…" : "Delete user"}
-                        </button>
-                      )}
-                    </details>
-                  </div>
-                  <div className={styles.controls}>
-                    <div className={styles.controlLabel}>
-                      <span aria-hidden="true">Role</span>
+                    <td data-label="Role">
                       <Dropdown
-                        className={styles.select}
+                        className={styles.roleSelect}
                         value={u.role}
                         disabled={isMe || savingUserId === u.userId}
                         title={isMe ? "You can't change your own role" : undefined}
@@ -497,19 +473,134 @@ export default function AdminUsersPage() {
                         aria-label={`Role for ${u.name || u.email}`}
                         options={Object.values(ROLES).map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
                       />
-                    </div>
+                    </td>
                     {/* Read-only: trainers take clients on (or invite them) from Trainer mode. */}
-                    <div className={styles.controlLabel}>
-                      <span>PT</span>
-                      <span className={styles.ptName}>
-                        {!u.ptUserId ? "No PT" : u.ptUserId === u.userId ? "Themselves" : nameById[u.ptUserId] ?? "Unknown"}
-                      </span>
-                    </div>
-                  </div>
-                </li>
+                    <td data-label="PT" className={styles.ptCell}>
+                      {!u.ptUserId ? (
+                        <span className={styles.dim}>No PT</span>
+                      ) : u.ptUserId === u.userId ? (
+                        "Themselves"
+                      ) : (
+                        nameById[u.ptUserId] ?? "Unknown"
+                      )}
+                    </td>
+                    <td data-label="Programmes" className={styles.num}>
+                      {access.staff ? (
+                        <span className={styles.dim}>—</span>
+                      ) : (
+                        <>
+                          {u.programmesBuilt ?? 0}
+                          <span className={styles.dim}>
+                            {access.programmeLimit == null ? (access.needsPlan ? "" : " / ∞") : ` / ${access.programmeLimit}`}
+                          </span>
+                        </>
+                      )}
+                    </td>
+                    <td data-label="Joined" className={styles.nowrap}>
+                      {fmt(u.createdAt)}
+                    </td>
+                    <td className={styles.toggleCell}>
+                      <button
+                        type="button"
+                        className={styles.toggle}
+                        aria-expanded={open}
+                        aria-controls={detailsId}
+                        onClick={() => setExpandedId(open ? null : u.userId)}
+                      >
+                        <span>{open ? "Hide" : "Details"}</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
+                      </button>
+                    </td>
+                  </tr>
+                  {open && (
+                    <tr className={styles.detailsRow} id={detailsId}>
+                      <td colSpan={view === "trainers" ? 8 : 7}>
+                        <div className={styles.details}>
+                          {stats && <TrainerStats stats={stats} clients={clientsById[u.userId] ?? []} />}
+                          <h3 className={styles.detailsHeading}>Profile & billing</h3>
+                          <dl>
+                            <div>
+                              <dt>Address</dt>
+                              <dd>{u.address || "—"}</dd>
+                            </div>
+                            <div>
+                              <dt>Height</dt>
+                              <dd>{formatHeight(u.heightCm, me?.heightUnit)}</dd>
+                            </div>
+                            <div>
+                              <dt>Weight</dt>
+                              <dd>{formatWeight(u.weightKg, me?.weightUnit)}</dd>
+                            </div>
+                            {!access.staff && (
+                              <>
+                                <div>
+                                  <dt>Plan</dt>
+                                  <dd>
+                                    {!sub
+                                      ? "None"
+                                      : currentPlanKey(sub) !== sub.plan
+                                        ? `${PLANS[currentPlanKey(sub)].name} · since ${fmt(sub.currentPeriodEnd)}`
+                                        : `${PLANS[sub.plan].name} · since ${fmt(sub.startedAt)}`}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>Free trial</dt>
+                                  <dd>{u.trialUsedAt ? `Taken ${fmt(u.trialUsedAt)}` : "Not taken"}</dd>
+                                </div>
+                                <div>
+                                  <dt>Card</dt>
+                                  <dd>
+                                    {card
+                                      ? `${BRAND_LABELS[card.brand] ?? "Card"} •••• ${card.last4} · exp ${String(card.expMonth).padStart(2, "0")}/${String(card.expYear).slice(-2)}`
+                                      : "—"}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>Extra programmes</dt>
+                                  <dd>{u.extraProgrammeSlots ? `${u.extraProgrammeSlots} (bought in packs)` : "—"}</dd>
+                                </div>
+                                <div>
+                                  <dt>Total paid</dt>
+                                  <dd>{formatPrice(totalPaid)}</dd>
+                                </div>
+                              </>
+                            )}
+                          </dl>
+                          {!access.staff && payments.length > 0 && (
+                            <ul className={styles.payments}>
+                              {payments.slice(0, 6).map((p) => (
+                                <li key={p.id}>
+                                  <span>
+                                    {fmt(p.at)} · {p.description}
+                                  </span>
+                                  <span className={p.status === "succeeded" ? undefined : styles.paymentFailed}>
+                                    {p.status === "succeeded" ? formatPrice(p.amountPence) : `Failed — ${p.failureMessage ?? "declined"}`}
+                                  </span>
+                                </li>
+                              ))}
+                              {payments.length > 6 && <li className={styles.planDetail}>…and {payments.length - 6} earlier</li>}
+                            </ul>
+                          )}
+                          {!isMe && (
+                            <button
+                              type="button"
+                              className={styles.deleteButton}
+                              onClick={() => deleteUser(u)}
+                              disabled={deletingUserId === u.userId}
+                            >
+                              {deletingUserId === u.userId ? "Deleting…" : "Delete user"}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
               );
             })}
-          </ul>
+          </table>
         )}
       </main>
     </>

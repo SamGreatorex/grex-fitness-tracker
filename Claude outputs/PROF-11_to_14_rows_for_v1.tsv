@@ -1,9 +1,0 @@
-PROF-11	Profile & Settings	Remove profile picture	User with a saved profile picture	"1. Settings → click 'Remove picture'.
-2. Click OK on 'Remove your profile picture?'.
-3. Reload the page."	Button shows 'Removing…', then the picture is replaced by initials in Settings and the header avatar straight away (no Save needed). After reload initials still show and the 'Remove picture' button is gone. 'Remove picture' is not shown for users with no picture.			
-PROF-12	Profile & Settings	Remove profile picture – image file is deleted	User with a saved profile picture	"1. Before removing, right-click the Settings avatar → 'Open image in new tab' and copy that URL (…s3.eu-west-2.amazonaws.com/avatars/…).
-2. Remove the picture (as above).
-3. Open the copied URL in a new private/incognito window.
-(Optional: in the AWS S3 console, check the avatars/<userId>/ folder.)"	The old image URL no longer loads — S3 returns an AccessDenied or NoSuchKey error instead of the picture. The file is gone from the avatars/<userId>/ folder. (Deletion fails silently in the app, so this is the only check that catches it.)			
-PROF-13	Profile & Settings	Remove profile picture – cancel	User with a saved profile picture	Click 'Remove picture', then Cancel on the confirm prompt.	Nothing changes — the picture stays in Settings and the header, and still shows after reload.			
-PROF-14	Profile & Settings	Cancel a new picture before saving	Any user	Upload picture (or Take photo) to pick a new image, then click 'Cancel new picture' instead of Save. Reload.	Preview goes back to the previously saved picture (or initials); nothing is uploaded or saved, and after reload the old picture is unchanged.			

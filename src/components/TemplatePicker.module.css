@@ -12,3 +12,9 @@
 .picker > div {
   font-weight: 400;
 }
+
+.none {
+  font-weight: 400;
+  color: var(--muted, inherit);
+  opacity: 0.8;
+}

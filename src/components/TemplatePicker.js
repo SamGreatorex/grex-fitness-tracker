@@ -17,6 +17,7 @@ export function useTemplatePicker() {
   const { userId } = useAuth();
   const [templates, setTemplates] = useState([]);
   const [templateId, setTemplateId] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -25,6 +26,8 @@ export function useTemplatePicker() {
         setTemplates(programs);
       } catch {
         // No templates to offer — building from scratch still works.
+      } finally {
+        setLoaded(true);
       }
     })();
   }, []);
@@ -46,18 +49,23 @@ export function useTemplatePicker() {
     others.length && { label: othersLabel, options: others.map(toOption) },
   ].filter(Boolean);
 
-  const picker =
-    templates.length > 0 ? (
-      <div className={styles.picker}>
-        <span id="template-picker-label">Start from a template</span>
+  // Always shown once loaded, so an empty list reads as "none yet" rather
+  // than looking like the option is missing.
+  const picker = !loaded ? null : (
+    <div className={styles.picker}>
+      <span id="template-picker-label">Start from a template</span>
+      {templates.length > 0 ? (
         <Dropdown
           aria-labelledby="template-picker-label"
           value={templateId}
           onChange={choose}
           options={[{ value: "", label: "Blank programme" }, ...groups]}
         />
-      </div>
-    ) : null;
+      ) : (
+        <span className={styles.none}>No templates available yet — start from a blank programme.</span>
+      )}
+    </div>
+  );
 
   return { templateId, template: templates.find((t) => t.programId === templateId), picker };
 }

@@ -80,6 +80,8 @@ export default function BillingPage() {
   const plan = sub ? PLANS[sub.plan] : null;
   const status = data && statusLine(sub, access);
   const card = sub?.paymentMethod;
+  // A live paid monthly plan (not a trial or an in-person client) — can be cancelled or resumed.
+  const canManagePaidPlan = !!access?.hasAccess && sub?.status === SUBSCRIPTION_STATUS.ACTIVE && !isInPerson(sub.plan);
 
   return (
     <>
@@ -117,17 +119,11 @@ export default function BillingPage() {
               </div>
               <p className={`${styles.status} ${styles[status.tone]}`}>{status.text}</p>
 
-              {access.hasAccess && sub?.status === SUBSCRIPTION_STATUS.ACTIVE && !isInPerson(sub.plan) && (
+              {canManagePaidPlan && (sub.cancelAtPeriodEnd || sub.pendingPlan) && (
                 <div className={styles.actions}>
-                  {sub.cancelAtPeriodEnd || sub.pendingPlan ? (
-                    <button type="button" className={styles.secondary} disabled={!!busy} onClick={() => run("resume")}>
-                      {busy === "resume" ? "Saving…" : sub.pendingPlan ? `Stay on ${plan.name}` : "Keep my plan"}
-                    </button>
-                  ) : (
-                    <button type="button" className={styles.dangerLink} disabled={!!busy} onClick={() => setConfirmCancel(true)}>
-                      Cancel plan
-                    </button>
-                  )}
+                  <button type="button" className={styles.secondary} disabled={!!busy} onClick={() => run("resume")}>
+                    {busy === "resume" ? "Saving…" : sub.pendingPlan ? `Stay on ${plan.name}` : "Keep my plan"}
+                  </button>
                 </div>
               )}
             </section>
@@ -212,6 +208,22 @@ export default function BillingPage() {
                     </button>
                   </div>
                 )}
+              </section>
+            )}
+
+            {/* Its own section, so it's easy to find (not just a link under the status). */}
+            {canManagePaidPlan && !sub.cancelAtPeriodEnd && (
+              <section className={styles.card}>
+                <p className={styles.label}>Cancel plan</p>
+                <p className={styles.muted}>
+                  Stop your {plan.name} plan renewing. You keep access until {fmtDate(sub.currentPeriodEnd)}, then you&apos;ll need to
+                  choose a plan to keep using the app.
+                </p>
+                <div className={styles.actions}>
+                  <button type="button" className={styles.danger} disabled={!!busy} onClick={() => setConfirmCancel(true)}>
+                    Cancel plan
+                  </button>
+                </div>
               </section>
             )}
 

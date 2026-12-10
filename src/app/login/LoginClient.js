@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   signIn,
@@ -70,6 +70,10 @@ export default function LoginClient() {
   const [resetNewPassword, setResetNewPassword] = useState("");
   const [resetConfirmPassword, setResetConfirmPassword] = useState("");
   const [info, setInfo] = useState("");
+  // Sign-up "Resend code": idle → sending → sent (briefly) → idle.
+  const [resendStatus, setResendStatus] = useState("idle");
+  const resendTimer = useRef(null);
+  useEffect(() => () => clearTimeout(resendTimer.current), []);
 
   useEffect(() => {
     if (!sessionLoading && user) {
@@ -232,14 +236,28 @@ export default function LoginClient() {
     }
   };
 
-  const handleResendResetCode = async () => {
+  // Shared by both "Resend code" buttons: idle → sending → sent (briefly) → idle.
+  const resend = async (send, toErrorMessage) => {
+    if (resendStatus !== "idle") return;
     setError("");
+    setInfo("");
+    setResendStatus("sending");
     try {
-      await sendResetCode();
+      await send();
+      setResendStatus("sent");
+      // Hold the "sent" state briefly so it can't be hammered.
+      clearTimeout(resendTimer.current);
+      resendTimer.current = setTimeout(() => setResendStatus("idle"), 5000);
     } catch (err) {
-      setError(passwordErrorMessage(err, "Could not resend the code."));
+      setResendStatus("idle");
+      setError(toErrorMessage(err));
     }
   };
+
+  const resendLabel = resendStatus === "sending" ? "Sending new code…" : resendStatus === "sent" ? "✓ Code sent" : "Resend code";
+
+  const handleResendResetCode = () =>
+    resend(sendResetCode, (err) => passwordErrorMessage(err, "Could not resend the code."));
 
   const handleForgotConfirm = async (e) => {
     e.preventDefault();
@@ -267,13 +285,14 @@ export default function LoginClient() {
     }
   };
 
-  const handleResend = async () => {
-    try {
-      await resendSignUpCode({ username: email });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not resend code.");
-    }
-  };
+  const handleResend = () =>
+    resend(
+      async () => {
+        await resendSignUpCode({ username: email });
+        setInfo(`We've sent a new code to ${email}.`);
+      },
+      (err) => (err instanceof Error ? err.message : "Could not resend code.")
+    );
 
   const cardTitle = forgotStep
     ? "Reset your password"
@@ -338,7 +357,7 @@ export default function LoginClient() {
             </form>
           ) : forgotStep === "confirm" ? (
             <form onSubmit={handleForgotConfirm} className={styles.form}>
-              {info && <div className={styles.info}>{info}</div>}
+              {info && <div className={styles.info} role="status">{info}</div>}
               <label className={styles.field}>
                 <span className={styles.label}>Reset code</span>
                 <input
@@ -377,8 +396,14 @@ export default function LoginClient() {
                 {busy ? "Resetting…" : "Reset password & sign in"}
               </button>
               <div className={styles.linkRow}>
-                <button type="button" className={styles.linkButton} onClick={handleResendResetCode}>
-                  Resend code
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  onClick={handleResendResetCode}
+                  disabled={resendStatus !== "idle"}
+                  aria-live="polite"
+                >
+                  {resendLabel}
                 </button>
                 <button type="button" className={styles.linkButton} onClick={backToSignIn}>
                   Back to sign in
@@ -418,11 +443,18 @@ export default function LoginClient() {
                 />
               </label>
               {error && <div className={styles.error}>{error}</div>}
+              {info && <div className={styles.info} role="status">{info}</div>}
               <button type="submit" disabled={busy} className={styles.button}>
                 {busy ? "Confirming…" : "Confirm"}
               </button>
-              <button type="button" className={styles.buttonGhost} onClick={handleResend}>
-                Resend code
+              <button
+                type="button"
+                className={styles.buttonGhost}
+                onClick={handleResend}
+                disabled={resendStatus !== "idle"}
+                aria-live="polite"
+              >
+                {resendLabel}
               </button>
             </form>
           ) : (

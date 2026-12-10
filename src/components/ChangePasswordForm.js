@@ -4,6 +4,7 @@ import { useState } from "react";
 import { updatePassword } from "aws-amplify/auth";
 import { meetsPasswordRules, passwordErrorMessage } from "../lib/password";
 import PasswordRequirements from "./PasswordRequirements";
+import PasswordInput from "./PasswordInput";
 import styles from "./ProfileForm.module.css";
 
 // Change password for the signed-in user (needs their current password).
@@ -43,9 +44,8 @@ export default function ChangePasswordForm() {
     <form onSubmit={handleSubmit} className={styles.form}>
       <label className={styles.field}>
         <span className={styles.label}>Current password</span>
-        <input
+        <PasswordInput
           className={styles.input}
-          type="password"
           autoComplete="current-password"
           required
           value={current}
@@ -54,9 +54,8 @@ export default function ChangePasswordForm() {
       </label>
       <label className={styles.field}>
         <span className={styles.label}>New password</span>
-        <input
+        <PasswordInput
           className={styles.input}
-          type="password"
           autoComplete="new-password"
           required
           value={next}
@@ -66,9 +65,8 @@ export default function ChangePasswordForm() {
       <PasswordRequirements password={next} />
       <label className={styles.field}>
         <span className={styles.label}>Confirm new password</span>
-        <input
+        <PasswordInput
           className={styles.input}
-          type="password"
           autoComplete="new-password"
           required
           value={confirm}

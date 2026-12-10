@@ -81,6 +81,24 @@ export default function ProfileForm({ profile, onSaved, submitLabel = "Save" }) 
     }
   };
 
+  // Removes the saved picture straight away (the API also deletes it from S3),
+  // separate from Save so it doesn't depend on the rest of the form being valid.
+  const [removing, setRemoving] = useState(false);
+  const removeAvatar = async () => {
+    if (!window.confirm("Remove your profile picture?")) return;
+    setRemoving(true);
+    setError("");
+    setSaved(false);
+    try {
+      const { user } = await api.patch("/api/me", { avatarKey: null });
+      onSaved?.(user);
+    } catch (err) {
+      setError(err.message || "Could not remove your profile picture.");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   const currentHeightCm = () =>
     heightUnit === HEIGHT_UNITS.CM ? heightCm : ftInToCm(heightFtIn.ft, heightFtIn.inches) ?? "";
   const currentWeightKg = () =>
@@ -165,6 +183,23 @@ export default function ProfileForm({ profile, onSaved, submitLabel = "Save" }) 
             <button type="button" className={styles.buttonGhost} onClick={openCamera}>
               Take photo
             </button>
+            {file ? (
+              // A picked picture isn't saved yet — just drop it.
+              <button type="button" className={styles.buttonGhost} onClick={clearPickedFile}>
+                Cancel new picture
+              </button>
+            ) : (
+              profile?.avatarUrl && (
+                <button
+                  type="button"
+                  className={`${styles.buttonGhost} ${styles.buttonGhostDanger}`}
+                  onClick={removeAvatar}
+                  disabled={removing || saving}
+                >
+                  {removing ? "Removing…" : "Remove picture"}
+                </button>
+              )
+            )}
           </div>
           <span className={styles.hint}>JPEG, PNG, WebP or GIF, up to 5 MB</span>
           <input

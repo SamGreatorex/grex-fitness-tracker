@@ -147,8 +147,21 @@
   font-size: 0.85rem;
 }
 
-.buttonGhost:hover {
+.buttonGhost:hover:not(:disabled) {
   border-color: var(--foreground);
+}
+
+.buttonGhost:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.buttonGhostDanger {
+  color: #dc2626;
+}
+
+.buttonGhostDanger:hover:not(:disabled) {
+  border-color: #dc2626;
 }
 
 .error {

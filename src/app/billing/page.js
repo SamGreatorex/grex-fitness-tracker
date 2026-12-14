@@ -9,7 +9,7 @@ import AppHeader from "../../components/AppHeader";
 import CardForm, { BRAND_LABELS } from "../../components/CardForm";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import { useBilling } from "../../lib/useBilling";
-import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, formatPrice, isInPerson, isTrialPlan } from "../../lib/billing";
+import { PLANS, PLAN_KEYS, SUBSCRIPTION_STATUS, formatPrice, isClientPro, isInPerson, isTrainerClientPlan, isTrialPlan } from "../../lib/billing";
 import styles from "./billing.module.css";
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -30,7 +30,13 @@ function statusLine(sub, access) {
         : { text: `Ended ${fmtDate(sub.trialEndsAt)}.`, tone: "warn" };
     case SUBSCRIPTION_STATUS.ACTIVE:
       if (!access.hasAccess) return { text: "Renewal due — reload to update.", tone: "warn" };
+      if (sub.cancelAtPeriodEnd && isClientPro(sub.plan)) {
+        return { text: `Cancelled — Pro features until ${fmtDate(sub.currentPeriodEnd)}, then you're back to a free in-person client.`, tone: "warn" };
+      }
       if (sub.cancelAtPeriodEnd) return { text: `Cancelled — you have access until ${fmtDate(sub.currentPeriodEnd)}.`, tone: "warn" };
+      if (isClientPro(sub.plan)) {
+        return { text: `Renews ${fmtDate(sub.currentPeriodEnd)} for ${formatPrice(plan.pricePence)} — the Basic price, while you train with your trainer.`, tone: "ok" };
+      }
       if (sub.pendingPlan) {
         return { text: `Moves to ${PLANS[sub.pendingPlan].name} on ${fmtDate(sub.currentPeriodEnd)} (${formatPrice(PLANS[sub.pendingPlan].pricePence)}/month).`, tone: "ok" };
       }
@@ -53,6 +59,7 @@ export default function BillingPage() {
   const [message, setMessage] = useState("");
   const [cardFor, setCardFor] = useState(null); // null | "update_card" | "buy_pack"
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [upgrading, setUpgrading] = useState(false); // showing the card form for the client upgrade
 
   useEffect(() => {
     if (!sessionLoading && !user) router.replace(loginHref());
@@ -68,6 +75,7 @@ export default function BillingPage() {
       setMessage(await act(action, details));
       setCardFor(null);
       setConfirmCancel(false);
+      setUpgrading(false);
     } catch (err) {
       setError(err.message || "Something went wrong — please try again.");
     } finally {
@@ -82,6 +90,12 @@ export default function BillingPage() {
   const card = sub?.paymentMethod;
   // A live paid monthly plan (not a trial or an in-person client) — can be cancelled or resumed.
   const canManagePaidPlan = !!access?.hasAccess && sub?.status === SUBSCRIPTION_STATUS.ACTIVE && !isInPerson(sub.plan);
+  // An in-person client still with their PT: they can't pick another plan,
+  // only take the discounted upgrade (or, once upgraded, cancel it).
+  const withTrainer = !!access?.hasAccess && isTrainerClientPlan(sub?.plan);
+  const canUpgrade = withTrainer && isInPerson(sub.plan);
+  const upgradePlan = PLANS[PLAN_KEYS.CLIENT_PRO];
+  const upgrade = (paymentMethod) => run("subscribe", { plan: PLAN_KEYS.CLIENT_PRO, ...(paymentMethod && { paymentMethod }) });
 
   return (
     <>
@@ -113,9 +127,11 @@ export default function BillingPage() {
                     {plan?.pricePence > 0 && <span className={styles.price}> · {formatPrice(plan.pricePence)}/month</span>}
                   </p>
                 </div>
-                <Link href="/subscribe?next=/billing" className={styles.secondary}>
-                  {access.hasAccess ? "Change plan" : "Choose a plan"}
-                </Link>
+                {!withTrainer && (
+                  <Link href="/subscribe?next=/billing" className={styles.secondary}>
+                    {access.hasAccess ? "Change plan" : "Choose a plan"}
+                  </Link>
+                )}
               </div>
               {canManagePaidPlan && (sub.cancelAtPeriodEnd || sub.pendingPlan) ? (
                 // Cancelled, or moving plan: the status and the way to undo it, together.
@@ -136,18 +152,64 @@ export default function BillingPage() {
               )}
             </section>
 
+            {canUpgrade && (
+              <section className={`${styles.card} ${styles.upgradeCard}`}>
+                <p className={styles.label}>Upgrade</p>
+                <p className={styles.planName}>
+                  {upgradePlan.name}
+                  <span className={styles.price}> · {formatPrice(upgradePlan.pricePence)}/month</span>
+                </p>
+                <p className={styles.muted}>
+                  Everything Pro has, at the Basic price, while you train with your trainer. They stay your trainer and can see and help
+                  with everything you do.
+                </p>
+                <ul className={styles.featureList}>
+                  <li>Build as many programmes of your own as you like</li>
+                  <li>Run them, edit them and track your progress</li>
+                  <li>Keep running the programmes your trainer builds, and chat with them</li>
+                  <li>Cancel any time — you go back to being a free in-person client</li>
+                </ul>
+                {upgrading ? (
+                  <CardForm
+                    submitLabel={`Pay ${formatPrice(upgradePlan.pricePence)} and upgrade`}
+                    busy={busy === "subscribe"}
+                    onSubmit={(paymentMethod) => upgrade(paymentMethod)}
+                  />
+                ) : (
+                  <div className={styles.actions}>
+                    {card && (
+                      <button type="button" className={styles.primary} disabled={!!busy} onClick={() => upgrade()}>
+                        {busy === "subscribe"
+                          ? "Processing…"
+                          : `Upgrade for ${formatPrice(upgradePlan.pricePence)} · ${BRAND_LABELS[card.brand] ?? "card"} •••• ${card.last4}`}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={card ? styles.secondary : styles.primary}
+                      disabled={!!busy}
+                      onClick={() => setUpgrading(true)}
+                    >
+                      {card ? "Use another card" : `Upgrade for ${formatPrice(upgradePlan.pricePence)}/month`}
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
+
             {data.clients && (
               <section className={styles.card}>
-                <p className={styles.label}>Clients</p>
+                <p className={styles.label}>In-person clients</p>
                 <p className={styles.planName}>
                   {data.clients.used}
                   <span className={styles.price}> of {data.clients.limit}</span>
                 </p>
                 {access.canCoach && data.clients.used >= data.clients.limit && (
                   <p className={styles.muted}>
-                    Your plan is full. <Link href="/subscribe?next=/billing">Move to a bigger plan</Link> to take on more clients.
+                    Your plan is full. <Link href="/subscribe?next=/billing">Move to a bigger plan</Link> to invite more in-person clients.
                   </p>
                 )}
+                <p className={styles.muted}>Pro members you take on don&apos;t count towards this.</p>
               </section>
             )}
 
@@ -263,10 +325,18 @@ export default function BillingPage() {
           onConfirm={() => run("cancel")}
           onCancel={() => setConfirmCancel(false)}
         >
-          <p>
-            You&apos;ll keep {plan.name} until <strong>{fmtDate(sub.currentPeriodEnd)}</strong> and won&apos;t be charged again. After
-            that you&apos;ll need to choose a plan to keep using the app.
-          </p>
+          {isClientPro(sub.plan) ? (
+            <p>
+              You&apos;ll keep {plan.name} until <strong>{fmtDate(sub.currentPeriodEnd)}</strong> and won&apos;t be charged again. After
+              that you go back to being a free in-person client: you keep your trainer, chat and the programmes you&apos;ve built,
+              but can&apos;t build new ones.
+            </p>
+          ) : (
+            <p>
+              You&apos;ll keep {plan.name} until <strong>{fmtDate(sub.currentPeriodEnd)}</strong> and won&apos;t be charged again. After
+              that you&apos;ll need to choose a plan to keep using the app.
+            </p>
+          )}
           {sub.plan === PLAN_KEYS.PRO && <p>Your trainer and chat end when Pro does.</p>}
           {plan.clientLimit != null && (
             <p>Trainer mode closes then. Your clients stay with you, ready for when you choose a plan again.</p>

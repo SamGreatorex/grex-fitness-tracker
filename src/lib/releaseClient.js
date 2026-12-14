@@ -1,8 +1,8 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLES } from "./dynamo";
-import { PLAN_KEYS, SUBSCRIPTION_STATUS, TRIAL_DAYS, isInPerson } from "./billing";
+import { PLAN_KEYS, SUBSCRIPTION_STATUS, TRIAL_DAYS, isClientPro, isInPerson } from "./billing";
 import { ROLES } from "./profile";
-import { sendReleasedToTrialEmail } from "./email";
+import { sendReleasedToBasicEmail, sendReleasedToTrialEmail } from "./email";
 import { listProgramsForOwner } from "./programs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -13,12 +13,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // them) is also moved onto a free trial in the same write — so they never
 // end up with no plan — and is emailed to say so (see emailReleasedClient).
 // Every programme they have becomes read-only (see lockProgrammes).
+// An upgraded in-person client (client_pro, paying Basic's price for Pro)
+// moves to Basic for the rest of the month they've paid for — renewing at
+// the same price — and is emailed too; only the programmes their PT built
+// become read-only, the ones they built themselves carry on as before.
 //
 // `client`: their users row (at least userId and subscription). Returns
-// { released, toTrial, user } — released false if they weren't this PT's
-// client any more (or their plan changed meanwhile); `user` is the row after.
+// { released, toTrial, toBasic, user } — released false if they weren't this
+// PT's client any more (or their plan changed meanwhile); `user` is the row
+// after. Email them with emailReleasedClient when toTrial or toBasic.
 export async function releaseClient(client, ptUserId, now = Date.now()) {
   const toTrial = isInPerson(client.subscription?.plan);
+  const toBasic = isClientPro(client.subscription?.plan);
   const nowIso = new Date(now).toISOString();
   const values = { ":pt": ptUserId };
   let update = "REMOVE ptUserId, ptAssignedAt";
@@ -50,6 +56,23 @@ export async function releaseClient(client, ptUserId, now = Date.now()) {
     });
   }
 
+  if (toBasic) {
+    update =
+      "SET #sub.#plan = :basic, #sub.fromClientPro = :from, " +
+      "billingVersion = if_not_exists(billingVersion, :zero) + :one, updatedAt = :now " +
+      update;
+    condition += " AND #sub.#plan = :clientPro";
+    Object.assign(names, { "#sub": "subscription", "#plan": "plan" });
+    Object.assign(values, {
+      ":basic": PLAN_KEYS.BASIC,
+      ":from": { ptUserId, releasedAt: nowIso },
+      ":now": nowIso,
+      ":zero": 0,
+      ":one": 1,
+      ":clientPro": PLAN_KEYS.CLIENT_PRO,
+    });
+  }
+
   try {
     const { Attributes } = await ddb.send(
       new UpdateCommand({
@@ -63,9 +86,10 @@ export async function releaseClient(client, ptUserId, now = Date.now()) {
       })
     );
     if (toTrial) await lockProgrammes(client.userId, nowIso);
-    return { released: true, toTrial, user: Attributes };
+    if (toBasic) await lockProgrammes(client.userId, nowIso, { trainerBuiltOnly: true });
+    return { released: true, toTrial, toBasic, user: Attributes };
   } catch (err) {
-    if (err.name === "ConditionalCheckFailedException") return { released: false, toTrial: false, user: null };
+    if (err.name === "ConditionalCheckFailedException") return { released: false, toTrial: false, toBasic: false, user: null };
     throw err;
   }
 }
@@ -75,9 +99,11 @@ export async function releaseClient(client, ptUserId, now = Date.now()) {
 // can make user-led ones editable again within their plan's limit (POST
 // /api/programs/[programId]/unlock). Best effort: the release has already
 // happened, so a failure is logged rather than thrown.
-async function lockProgrammes(userId, nowIso) {
+async function lockProgrammes(userId, nowIso, { trainerBuiltOnly = false } = {}) {
   try {
-    const programs = await listProgramsForOwner(userId);
+    const programs = (await listProgramsForOwner(userId)).filter(
+      (p) => !trainerBuiltOnly || (p.createdBy !== userId && !p.adoptedAt)
+    );
     await Promise.all(
       programs.map((program) =>
         ddb.send(
@@ -98,12 +124,24 @@ async function lockProgrammes(userId, nowIso) {
   }
 }
 
-// Emails a released in-person client about their trial. Best effort: a
+// Emails a released in-person client about their trial (or, if they'd
+// upgraded, their move to Basic). Best effort: a
 // failed email is logged, never undoes the release. `appBase`: the site's
 // address for the link in the email (null → no link).
 export async function emailReleasedClient(user, { trainerName, appBase }) {
   if (!user?.email) return false;
   try {
+    if (user.subscription?.plan === PLAN_KEYS.BASIC) {
+      await sendReleasedToBasicEmail({
+        to: user.email,
+        clientName: user.name?.trim(),
+        trainerName,
+        renewsAt: user.subscription.cancelAtPeriodEnd ? null : user.subscription.currentPeriodEnd,
+        endsAt: user.subscription.currentPeriodEnd,
+        appBase,
+      });
+      return true;
+    }
     await sendReleasedToTrialEmail({
       to: user.email,
       clientName: user.name?.trim(),

@@ -88,7 +88,7 @@ export const POST = withLogging("POST /api/programs", async (request) => {
     // In-person clients run what their PT builds (their plan allows none of their own).
     if (isInPerson(accessFor(user).plan)) {
       return NextResponse.json(
-        { error: "Your trainer builds your programmes — ask them for a new one.", code: "in_person_client" },
+        { error: "Your trainer builds your programmes — ask them for a new one, or upgrade on the Plan & billing page to build your own.", code: "in_person_client" },
         { status: 403 }
       );
     }

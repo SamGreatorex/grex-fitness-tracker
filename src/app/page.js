@@ -9,7 +9,7 @@ import { api } from "../lib/apiClient";
 import AppHeader from "../components/AppHeader";
 import ProgramCard from "../components/ProgramCard";
 import TrainerCard from "../components/TrainerCard";
-import { PROGRAMME_PACK, accessFor, formatPrice, isInPerson, isOwnBuild } from "../lib/billing";
+import { PLANS, PLAN_KEYS, PROGRAMME_PACK, accessFor, formatPrice, isInPerson, isOwnBuild } from "../lib/billing";
 import { canMakeEditable } from "../lib/programLead";
 import styles from "./page.module.css";
 
@@ -195,6 +195,13 @@ export default function Home() {
             Programmes from your trainer are read only. Open one marked &lsquo;open to make editable&rsquo; to run and change it
             yourself{access.programmeLimit != null ? ` — it counts towards your ${access.programmeLimit}` : ""}.
           </p>
+        )}
+
+        {programs && inPerson && access.hasAccess && (
+          // In-person clients can upgrade to build their own, at the Basic price.
+          <Link href="/billing" className={styles.newProgramme}>
+            Build your own programmes — upgrade for {formatPrice(PLANS[PLAN_KEYS.CLIENT_PRO].pricePence)}/month
+          </Link>
         )}
 
         {programs &&

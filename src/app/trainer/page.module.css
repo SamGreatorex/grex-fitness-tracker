@@ -298,6 +298,12 @@ a.compactRow:focus-visible {
   vertical-align: middle;
 }
 
+/* Members on their own Pro plan (not in-person). */
+.proBadge {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-text);
+}
+
 /* Subtitle with an action beside it. */
 .headerRow {
   display: flex;

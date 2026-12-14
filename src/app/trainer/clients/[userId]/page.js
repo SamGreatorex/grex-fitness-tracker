@@ -116,7 +116,18 @@ export default function TrainerClientPage() {
             setReleaseError("");
           }}
         >
-          {client.inPerson ? (
+          {client.upgraded ? (
+            <>
+              <p>
+                They&apos;re your in-person client on Pro with their trainer, so they&apos;ll move to Basic at the same price for the
+                rest of their paid month, and we&apos;ll email them to explain.
+              </p>
+              <p>
+                Programmes they built stay theirs. Programmes you built become read only — they can make the user-led ones editable
+                again within Basic&apos;s limit.
+              </p>
+            </>
+          ) : client.inPerson ? (
             <>
               <p>
                 They&apos;re your in-person client, so they&apos;ll move onto a free {TRIAL_DAYS}-day trial and we&apos;ll email them

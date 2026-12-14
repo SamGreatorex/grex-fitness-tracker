@@ -58,7 +58,7 @@ function TrainerStats({ stats, clients }) {
         <>
           <span className={styles.statsLimit}>
             <span>
-              {used} of {limit} client places used
+              {used} of {limit} in-person places used
             </span>
             {level === "full" ? (
               <span className={`${styles.planBadge} ${styles.tone_bad}`}>At limit</span>
@@ -86,7 +86,7 @@ function TrainerStats({ stats, clients }) {
                   <span className={styles.email}>{c.email}</span>
                 </span>
                 <span className={`${styles.planBadge} ${isFreeClient(c) ? styles.tone_basic : styles.tone_pro}`}>
-                  {isFreeClient(c) ? "Free" : "Online"}
+                  {isFreeClient(c) ? "Free" : c.subscription?.plan === PLAN_KEYS.CLIENT_PRO ? "In person · Pro" : "Online"}
                 </span>
                 <span className={styles.planDetail}>since {fmt(c.ptAssignedAt)}</span>
               </li>
@@ -124,6 +124,7 @@ const PLAN_GROUPS = [
   { value: PLAN_KEYS.BASIC, label: "Basic" },
   { value: PLAN_KEYS.PRO, label: "Pro" },
   { value: PLAN_KEYS.IN_PERSON, label: "In-person" },
+  { value: PLAN_KEYS.CLIENT_PRO, label: "Pro with trainer" },
   { value: "trainer", label: "Trainer plans" },
   { value: "ended", label: "Ended / unpaid" },
   { value: "none", label: "No plan" },
@@ -175,7 +176,20 @@ function planSummary(u) {
     const from = sub.fromInPerson ? `Released by their PT ${fmt(sub.fromInPerson.releasedAt)} · ` : "";
     return { badge: plan.name, tone: "trial", detail: from + left };
   }
-  const tone = sub.plan === PLAN_KEYS.PRO || isTrainerPlan(sub.plan) ? "pro" : "basic";
+  const tone = sub.plan === PLAN_KEYS.PRO || sub.plan === PLAN_KEYS.CLIENT_PRO || isTrainerPlan(sub.plan) ? "pro" : "basic";
+  if (sub.plan === PLAN_KEYS.CLIENT_PRO) {
+    const upgraded = `Upgraded in-person client since ${fmt(sub.startedAt)} · `;
+    return sub.cancelAtPeriodEnd
+      ? { badge: plan.name, tone, detail: `${upgraded}cancelled · back to free in-person ${fmt(sub.currentPeriodEnd)}` }
+      : { badge: plan.name, tone, detail: `${upgraded}renews ${fmt(sub.currentPeriodEnd)} · ${formatPrice(plan.pricePence)}/month` };
+  }
+  // Was Pro with their trainer until the PT released them.
+  if (sub.fromClientPro) {
+    const released = `Released by their PT ${fmt(sub.fromClientPro.releasedAt)} · `;
+    return sub.cancelAtPeriodEnd
+      ? { badge: plan.name, tone, detail: `${released}access until ${fmt(sub.currentPeriodEnd)}` }
+      : { badge: plan.name, tone, detail: `${released}renews ${fmt(sub.currentPeriodEnd)} · ${formatPrice(plan.pricePence)}/month` };
+  }
   if (sub.cancelAtPeriodEnd) return { badge: plan.name, tone, detail: `Cancelled · access until ${fmt(sub.currentPeriodEnd)}` };
   if (sub.pendingPlan) return { badge: plan.name, tone, detail: `Moves to ${PLANS[sub.pendingPlan].name} on ${fmt(sub.currentPeriodEnd)}` };
   return { badge: plan.name, tone, detail: `Renews ${fmt(sub.currentPeriodEnd)} · ${formatPrice(plan.pricePence)}/month` };
@@ -364,8 +378,9 @@ export default function AdminUsersPage() {
         )}
         {users && view === "trainers" && (
           <p className={styles.subtitle}>
-            Free users are in-person clients a trainer invited; online users signed up and pay for themselves. Both, plus
-            invites waiting, count toward the trainer&apos;s client places.
+            Free users are in-person clients a trainer invited; online users pay for themselves. Only in-person clients (free,
+            or upgraded to Pro with their trainer) and invites waiting count toward a trainer&apos;s client places — Pro
+            members they&apos;ve taken on don&apos;t.
             {(limitCounts.full > 0 || limitCounts.near > 0) &&
               ` ${[limitCounts.full && `${limitCounts.full} at their limit`, limitCounts.near && `${limitCounts.near} near it`]
                 .filter(Boolean)

@@ -27,18 +27,29 @@ export const PLAN_KEYS = {
   PT_STUDIO: "pt_studio",
   // An in-person client, invited by their PT, who pays for them.
   IN_PERSON: "in_person",
+  // An in-person client who's upgraded themselves: everything Pro has, at
+  // Basic's price, while they stay with the PT who invited them.
+  CLIENT_PRO: "client_pro",
 };
 
 // Who a plan is for. Choosing a trainer plan makes the account a PT.
-// Client plans are never chosen — a PT's invite gives one.
+// Client plans come from a PT's invite (in_person); the only one chosen is
+// the upgrade from it (client_pro).
 export const AUDIENCES = { MEMBER: "member", TRAINER: "trainer", CLIENT: "client" };
 
+// `clients`: the plan's client limit — in-person clients only; Pro members a
+// PT takes on don't count (see countsTowardClientLimit).
 const trainerFeatures = (clients) => [
-  `Up to ${clients} clients`,
+  `Up to ${clients} in-person clients`,
+  "Take on any number of Pro members",
   "Build programmes and templates for your clients",
   "Track their progress and chat with them",
   "Full use of the app yourself",
 ];
+
+// Basic's monthly price — also what an in-person client pays to upgrade
+// to Pro with their trainer (client_pro).
+const BASIC_PRICE_PENCE = 299;
 
 // Prices include VAT. `clientLimit`: how many clients a PT may have (trainer
 // plans only). `trainer`: may have a PT; trainer plans set it too, as PTs
@@ -58,7 +69,7 @@ export const PLANS = {
     key: PLAN_KEYS.BASIC,
     audience: AUDIENCES.MEMBER,
     name: "Basic",
-    pricePence: 299,
+    pricePence: BASIC_PRICE_PENCE,
     interval: "month",
     programmeLimit: 5,
     trainer: false,
@@ -85,7 +96,7 @@ export const PLANS = {
     trainer: true,
     chat: true,
     clientLimit: 10,
-    features: [`Everything in Starter for ${TRIAL_DAYS} days`, "Up to 10 clients", "No card needed"],
+    features: [`Everything in Starter for ${TRIAL_DAYS} days`, "Up to 10 in-person clients", "No card needed"],
   },
   [PLAN_KEYS.PT_STARTER]: {
     key: PLAN_KEYS.PT_STARTER,
@@ -148,6 +159,21 @@ export const PLANS = {
     chat: true,
     features: ["Paid for by your trainer", "Run the programmes your trainer builds for you", "Chat with your trainer", "Track your progress"],
   },
+  // Only for in-person clients (see canUpgradeAsClient). Live while they're
+  // with their PT; cancelling, or a failed renewal, puts them back on
+  // in_person (see refreshSubscription). If their PT releases them they move
+  // to Basic for the rest of the paid month (see releaseClient).
+  [PLAN_KEYS.CLIENT_PRO]: {
+    key: PLAN_KEYS.CLIENT_PRO,
+    audience: AUDIENCES.CLIENT,
+    name: "Pro with your trainer",
+    pricePence: BASIC_PRICE_PENCE,
+    interval: "month",
+    programmeLimit: null,
+    trainer: true,
+    chat: true,
+    features: ["Everything in Pro at the Basic price", "Stay with your trainer", "Build unlimited programmes of your own", "Chat with your trainer"],
+  },
 };
 
 // Each audience's plans, in the order they're offered (trial first).
@@ -161,6 +187,22 @@ export const TRIAL_PLAN = { [AUDIENCES.MEMBER]: PLAN_KEYS.TRIAL, [AUDIENCES.TRAI
 export const isTrainerPlan = (key) => PLANS[key]?.audience === AUDIENCES.TRAINER;
 export const isTrialPlan = (key) => Object.values(TRIAL_PLAN).includes(key);
 export const isInPerson = (key) => key === PLAN_KEYS.IN_PERSON;
+export const isClientPro = (key) => key === PLAN_KEYS.CLIENT_PRO;
+// Either client plan: someone a PT invited, who stays tied to that PT.
+export const isTrainerClientPlan = (key) => PLANS[key]?.audience === AUDIENCES.CLIENT;
+
+// Whether a client takes up one of their PT's client places: in-person
+// clients (free, or upgraded to Pro with their trainer) do; Pro members a
+// PT has taken on don't — they pay for their own plan.
+export function countsTowardClientLimit(user) {
+  return isTrainerClientPlan(user?.subscription?.plan);
+}
+
+// Whether `user` may take the discounted Pro upgrade: an in-person client
+// still with their PT.
+export function canUpgradeAsClient(user, now = Date.now()) {
+  return isInPerson(user?.subscription?.plan) && accessFor(user, now).hasAccess;
+}
 
 // Which plans `user` chooses from: PTs only ever have trainer plans.
 export function audienceFor(user) {
@@ -243,7 +285,9 @@ export function accessFor(user, now = Date.now()) {
     ? sub.status === SUBSCRIPTION_STATUS.ACTIVE && !!user.ptUserId
     : (sub.status === SUBSCRIPTION_STATUS.TRIALING || sub.status === SUBSCRIPTION_STATUS.ACTIVE) &&
       !!endsAt &&
-      new Date(endsAt).getTime() > now;
+      new Date(endsAt).getTime() > now &&
+      // The client upgrade only counts while they're with their PT.
+      (!isClientPro(plan.key) || !!user.ptUserId);
   const extra = plan.key === PLAN_KEYS.BASIC ? user.extraProgrammeSlots ?? 0 : 0;
   const coaching = plan.audience === AUDIENCES.TRAINER;
   const pending = PLANS[sub.pendingPlan];

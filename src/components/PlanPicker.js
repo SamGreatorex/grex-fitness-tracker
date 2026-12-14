@@ -45,7 +45,7 @@ export default function PlanPicker({
               <span className={styles.name}>
                 {plan.name}
                 {key === PLAN_KEYS.PRO && <span className={styles.badge}>Personal trainer</span>}
-                {trainer && !isTrialPlan(key) && <span className={styles.clientsBadge}>{plan.clientLimit} clients</span>}
+                {trainer && !isTrialPlan(key) && <span className={styles.clientsBadge}>{plan.clientLimit} in-person clients</span>}
                 {current === key && <span className={styles.currentBadge}>Current</span>}
               </span>
               <span className={styles.price}>

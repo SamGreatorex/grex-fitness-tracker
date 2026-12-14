@@ -5,7 +5,7 @@ import { requireRole } from "../../../../lib/users";
 import { PROGRAM_MANAGER_ROLES } from "../../../../lib/programs";
 import { ROLES } from "../../../../lib/profile";
 import { withLogging } from "../../../../lib/apiHandler";
-import { PLAN_KEYS, accessFor, mayHaveTrainer } from "../../../../lib/billing";
+import { PLAN_KEYS, accessFor, currentPlanKey, mayHaveTrainer } from "../../../../lib/billing";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -21,8 +21,9 @@ const CHECK_FIELDS = ["role", "subscription"];
 //   clients   — users assigned to them (ptUserId = their userId)
 //   available — Pro members with no PT yet, who they can take on (empty
 //               unless their trainer plan is live)
-//   allowance — { limit, used }: clients their plan allows (null = no
-//               limit) and how many they have
+//   allowance — { limit, used }: in-person clients their plan allows (null
+//               = no limit) and how many they have. Pro members they've
+//               taken on don't count (see countsTowardClientLimit).
 // Users assigned to any other PT are never returned. Admins also see
 // themselves, so they can be their own trainer; PTs never do. A PT whose
 // plan has lapsed still gets their clients, so they can release some.
@@ -34,7 +35,11 @@ export const GET = withLogging("GET /api/trainer/clients", async (request) => {
   const pick = (u) => ({
     ...Object.fromEntries(CLIENT_FIELDS.filter((f) => u[f] !== undefined).map((f) => [f, u[f]])),
     // Invited in-person clients (free to them).
-    inPerson: u.subscription?.plan === PLAN_KEYS.IN_PERSON,
+    inPerson: u.subscription?.plan === PLAN_KEYS.IN_PERSON || u.subscription?.plan === PLAN_KEYS.CLIENT_PRO,
+    // In-person clients who've upgraded themselves (Pro with their trainer).
+    upgraded: u.subscription?.plan === PLAN_KEYS.CLIENT_PRO,
+    // Their plan right now (a booked switch counts once it's due), for the plan tag.
+    plan: currentPlanKey(u.subscription),
   });
   const skip = (u) => u.userId === trainer.userId && trainer.role !== ROLES.ADMIN;
   // Other trainers and admins aren't anyone's clients.
@@ -85,7 +90,7 @@ export const GET = withLogging("GET /api/trainer/clients", async (request) => {
   return NextResponse.json({
     clients: clients.sort(byName),
     available: available.sort(byName),
-    allowance: { limit: access.clientLimit, used: clients.length },
+    allowance: { limit: access.clientLimit, used: clients.filter((c) => c.inPerson).length },
     canCoach: access.canCoach,
   });
 });

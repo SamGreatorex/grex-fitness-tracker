@@ -33,7 +33,7 @@ export async function releaseClientsOf(pt, { appBase = null } = {}) {
       const result = await releaseClient(client, pt.userId);
       if (!result.released) continue;
       released++;
-      if (result.toTrial) await emailReleasedClient(result.user, { trainerName: pt.name?.trim(), appBase });
+      if (result.toTrial || result.toBasic) await emailReleasedClient(result.user, { trainerName: pt.name?.trim(), appBase });
     }
     ExclusiveStartKey = page.LastEvaluatedKey;
   } while (ExclusiveStartKey);

@@ -110,6 +110,39 @@ ${link ? `<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:1
   await send({ to, subject, text, html });
 }
 
+// Tells an upgraded in-person client (they'd paid Basic's price for Pro
+// with their trainer) that their PT has released them, so they're on Basic
+// now — same price — and what changes. `renewsAt`: next renewal (null if
+// they'd cancelled; then `endsAt` is when it ends).
+export async function sendReleasedToBasicEmail({ to, clientName, trainerName, renewsAt, endsAt, appBase }) {
+  const trainer = trainerName || "Your personal trainer";
+  const hello = clientName ? `Hi ${clientName},` : "Hi,";
+  const basic = PLANS[PLAN_KEYS.BASIC];
+  const pro = PLANS[PLAN_KEYS.PRO];
+  const link = appBase ? new URL("/billing", appBase).toString() : null;
+  const subject = "Your Fit4 The Future Online plan is now Basic";
+
+  const intro = `${trainer} has ended your in-person training, so you're no longer linked to them on Fit4 The Future Online. Your discounted Pro was for clients training with a PT, so you're now on ${basic.name} at the same price, ${formatPrice(basic.pricePence)}/month.`;
+  const points = [
+    "Your workouts, progress and measurements are all still here.",
+    "Programmes you built yourself carry on as before. You can build up to 5 on Basic, and add 5 more any time for " +
+      `${formatPrice(PROGRAMME_PACK.pricePence)}.`,
+    "Programmes your trainer built are now read only. You can make the ones you ran yourself editable again from the programme's page (they count towards your 5); ones your trainer ran with you stay view only.",
+    "Chat with your trainer has ended.",
+    renewsAt ? `Your plan renews on ${longDate(renewsAt)} at ${formatPrice(basic.pricePence)}.` : `Your plan ends on ${longDate(endsAt)}, as you'd cancelled.`,
+    `Want unlimited programmes and an online PT? ${pro.name} is ${formatPrice(pro.pricePence)}/month.`,
+  ];
+
+  const text = [hello, "", intro, "", ...points.map((p) => `- ${p}`), "", ...(link ? [`Manage your plan: ${link}`, ""] : []), "Thanks for training with us."].join("\n");
+  const html = `<p>${escapeHtml(hello)}</p>
+<p>${escapeHtml(intro)}</p>
+<ul style="margin:0 0 16px;padding-left:20px">${points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>
+${link ? `<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#db2727;color:#fff;border-radius:999px;text-decoration:none;font-weight:600">Manage your plan</a></p>` : ""}
+<p style="color:#666">Thanks for training with us.</p>`;
+
+  await send({ to, subject, text, html });
+}
+
 async function send({ to, replyTo, subject, text, html }) {
   await ses().send(
     new SendEmailCommand({

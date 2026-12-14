@@ -8,6 +8,7 @@ import AppHeader from "../../components/AppHeader";
 import Avatar from "../../components/Avatar";
 import InviteClients from "./InviteClients";
 import Pager, { byName, pageOf } from "./Pager";
+import { PLANS } from "../../lib/billing";
 import styles from "./page.module.css";
 
 function matches(user, q) {
@@ -61,7 +62,8 @@ export default function TrainerHome() {
   const available = useMemo(() => data?.available.filter((u) => matches(u, q)).sort(byName), [data, q]);
   const clientPaging = pageOf(clients ?? [], clientPage);
   const availablePaging = pageOf(available ?? [], availablePage);
-  // Clients their plan allows (limit null = no limit, e.g. admins).
+  // In-person client places their plan allows (limit null = no limit, e.g.
+  // admins). Pro members they take on don't use a place.
   const allowance = data?.allowance;
   const full = allowance?.limit != null && allowance.used >= allowance.limit;
 
@@ -93,8 +95,7 @@ export default function TrainerHome() {
 
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>
-            My clients
-            {data && (allowance?.limit != null ? ` (${allowance.used} of ${allowance.limit})` : ` (${data.clients.length})`)}
+            My clients{data ? ` (${data.clients.length})` : ""}
           </h2>
           {allowance?.limit != null && (
             <Link href="/subscribe?next=/trainer" className={styles.planLink}>
@@ -102,6 +103,11 @@ export default function TrainerHome() {
             </Link>
           )}
         </div>
+        {allowance?.limit != null && (
+          <p className={styles.sectionHint}>
+            {allowance.used} of {allowance.limit} in-person places used. Pro members you take on don&apos;t use a place.
+          </p>
+        )}
         {!clients ? (
           <p className={styles.empty}>Loading…</p>
         ) : clients.length === 0 ? (
@@ -119,7 +125,12 @@ export default function TrainerHome() {
                     <span className={styles.name}>
                       {c.name || "No name yet"}
                       {c.userId === myUserId && <span className={styles.youBadge}>You</span>}
-                      {c.inPerson && <span className={styles.badge}>In person</span>}
+                      {c.inPerson ? (
+                        <span className={styles.badge}>{c.upgraded ? "In person · Pro" : "In person"}</span>
+                      ) : (
+                        // Members who pay for themselves — Pro (or, for an admin's own list, their plan).
+                        c.plan && <span className={`${styles.badge} ${styles.proBadge}`}>{PLANS[c.plan]?.name ?? "Pro"}</span>
+                      )}
                     </span>
                     <span className={styles.email}>{c.email}</span>
                   </span>
@@ -142,9 +153,8 @@ export default function TrainerHome() {
           </h2>
         </div>
         <p className={styles.sectionHint}>
-          {full
-            ? `Your plan's ${allowance.limit} client places are all taken. Move to a bigger plan, or release a client, to take someone else on.`
-            : "Users without a PT. Take someone on to start building their programmes."}
+          Pro members without a PT. Take someone on to start building their programmes — they don&apos;t use one of your in-person
+          places.
         </p>
         {!available ? (
           <p className={styles.empty}>Loading…</p>
@@ -166,8 +176,7 @@ export default function TrainerHome() {
                 <button
                   type="button"
                   className={styles.secondaryButton}
-                  disabled={full || busyUserId === u.userId}
-                  title={full ? "Your plan's client places are all taken" : undefined}
+                  disabled={busyUserId === u.userId}
                   onClick={() => takeOn(u)}
                 >
                   {busyUserId === u.userId ? "Adding…" : "Take on"}

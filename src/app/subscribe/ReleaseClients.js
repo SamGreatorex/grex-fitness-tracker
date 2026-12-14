@@ -5,8 +5,8 @@ import Avatar from "../../components/Avatar";
 import { api } from "../../lib/apiClient";
 import styles from "./subscribe.module.css";
 
-// A PT's clients, each with a Release button — so they can get under a
-// smaller plan's client limit (works even while their plan has lapsed).
+// A PT's in-person clients (the only ones the client limit counts), each
+// with a Release button — so they can get under a smaller plan's limit (works even while their plan has lapsed).
 // `onReleased` runs after each release (to refresh the client count).
 export default function ReleaseClients({ onReleased }) {
   const [clients, setClients] = useState(null);
@@ -15,7 +15,7 @@ export default function ReleaseClients({ onReleased }) {
 
   const load = useCallback(async () => {
     try {
-      setClients((await api.get("/api/trainer/clients")).clients);
+      setClients((await api.get("/api/trainer/clients")).clients.filter((c) => c.inPerson));
     } catch (err) {
       setError(err.message || "Could not load your clients.");
     }

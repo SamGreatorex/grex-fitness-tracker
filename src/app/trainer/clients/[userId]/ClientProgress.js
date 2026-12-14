@@ -123,7 +123,11 @@ function ProgrammeProgress({ userId, programs, runs, sessions, emptyText }) {
         <li key={program.programId} className={styles.programme}>
           <div className={styles.programmeHead}>
             <div className={styles.programmeInfo}>
-              <span className={styles.programmeName}>{program.name}</span>
+              <span className={styles.programmeName}>
+                {program.name}
+                {/* Ones the client built (or adopted) themselves — e.g. after upgrading to Pro with their trainer. */}
+                {(program.createdBy === userId || program.adoptedAt) && <span className={styles.badge}>Built by client</span>}
+              </span>
               <span className={styles.meta}>
                 {[program.goal, `${program.days.length} days/week`, `${program.durationWeeks} weeks`].filter(Boolean).join(" · ")}
               </span>

@@ -242,7 +242,8 @@ export default function SubscribeClient() {
 
         {showPicker && data.clients && (
           <p className={styles.clientCount}>
-            You have {data.clients.used} client{data.clients.used === 1 ? "" : "s"}.
+            You have {data.clients.used} in-person client{data.clients.used === 1 ? "" : "s"}. Pro members you train don&apos;t count
+            towards a plan&apos;s limit.
           </p>
         )}
 
@@ -256,7 +257,7 @@ export default function SubscribeClient() {
               <h2 className={styles.checkoutTitle}>Start your free trial</h2>
               <p className={styles.checkoutText}>
                 {plan.audience === AUDIENCES.TRAINER
-                  ? `${TRIAL_DAYS} days free with up to ${plan.clientLimit} clients, no card needed. When it ends you'll choose a trainer plan to keep going.`
+                  ? `${TRIAL_DAYS} days free with up to ${plan.clientLimit} in-person clients, no card needed. When it ends you'll choose a trainer plan to keep going.`
                   : `${TRIAL_DAYS} days free, no card needed. When it ends you'll choose Basic (${formatPrice(PLANS[PLAN_KEYS.BASIC].pricePence)}) or Pro (${formatPrice(PLANS[PLAN_KEYS.PRO].pricePence)}) a month to keep going.`}
               </p>
               {trainerNote}
@@ -270,10 +271,11 @@ export default function SubscribeClient() {
           ) : overBy > 0 ? (
             <>
               <h2 className={styles.checkoutTitle}>
-                {plan.name} is for up to {plan.clientLimit} clients
+                {plan.name} is for up to {plan.clientLimit} in-person clients
               </h2>
               <p className={styles.checkoutText}>
-                You have {data.clients.used}. Release {overBy} client{overBy === 1 ? "" : "s"} to move to {plan.name}, or choose a bigger plan.
+                You have {data.clients.used}. Release {overBy} in-person client{overBy === 1 ? "" : "s"} to move to {plan.name}, or choose a
+                bigger plan.
                 Released clients keep their programmes and history.
               </p>
               <ReleaseClients onReleased={reload} />
@@ -285,7 +287,7 @@ export default function SubscribeClient() {
                 You keep {current.name} until {fmtDate(data.subscription.currentPeriodEnd)}, then move to {plan.name} at {formatPrice(plan.pricePence)}{" "}
                 a month.
                 {plan.audience === AUDIENCES.TRAINER
-                  ? ` You can have up to ${plan.clientLimit} clients from now on.`
+                  ? ` You can have up to ${plan.clientLimit} in-person clients from now on.`
                   : ` ${plan.name} doesn't include a trainer, so your trainer and chat end then.`}
               </p>
               {error && <p className={styles.error}>{error}</p>}

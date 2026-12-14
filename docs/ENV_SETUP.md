@@ -203,6 +203,11 @@ Rules:
 - **Expiry and limits:** invites expire after 14 days. A pending invite uses
   one of the PT's client places, and accepting needs a free place and a live
   trainer plan.
+- **What the client limit counts:** a trainer plan's client limit is for
+  in-person clients only — free (`in_person`) or upgraded (`client_pro`) —
+  plus pending invites. Pro members a PT takes on don't use a place, so
+  taking one on needs only a live trainer plan (see `countClientsOf` and
+  `countsTowardClientLimit`).
 - **Resending:** inviting the same email again replaces the old link.
 - **Where they're stored:** invites live on the PT's users row
   (`clientInvites`). Only a hash of each link's code is stored, so the link
@@ -225,6 +230,17 @@ Rules:
   ("Locking released client's programmes failed").
 - **Paying members:** a paying member who accepts an invite has their own
   plan replaced, and isn't charged again.
+- **Upgrading (Pro with your trainer):** an in-person client can upgrade
+  from Plan & billing to the `client_pro` plan — everything Pro has, at
+  Basic's monthly price — and stays with the same PT (still counted in the
+  PT's client limit; the PT sees and can edit everything, including the
+  programmes the client builds, badged "Built by client"). It's the only
+  plan an in-person client can choose. Cancelling it, or a failed renewal,
+  puts them back on the free `in_person` plan at the end of the paid month.
+  If the PT releases them, they move to Basic for the rest of the month
+  they've paid for (renewing at the same price), only the programmes the PT
+  built become read-only, and they're emailed. The subscription records
+  `fromClientPro` ({ ptUserId, releasedAt }).
 
 **Invite emails** are sent through SES from `EMAIL_FROM` (default
 `Fit4 The Future <no-reply@f4tfonline.co.uk>`), and only when `APP_URL` is

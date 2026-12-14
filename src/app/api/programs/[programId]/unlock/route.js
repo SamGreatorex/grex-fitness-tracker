@@ -31,7 +31,7 @@ export const POST = withLogging("POST /api/programs/[programId]/unlock", async (
   const denied = requireAccess(user);
   if (denied) return denied;
   if (isInPerson(accessFor(user).plan)) {
-    return NextResponse.json({ error: "Your trainer builds your programmes — ask them for a new one." }, { status: 403 });
+    return NextResponse.json({ error: "Your trainer builds your programmes — ask them for a new one, or upgrade on the Plan & billing page to build your own." }, { status: 403 });
   }
   const { limit, used } = programmeAllowance(user, await listProgramsForOwner(user.userId));
   if (limit != null && used >= limit) {

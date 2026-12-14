@@ -3,7 +3,7 @@ import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { mayHaveTrainer } from "../../../../../lib/billing";
 import { ddb, TABLES } from "../../../../../lib/dynamo";
 import { requireRole, requireTrainer } from "../../../../../lib/users";
-import { checkRoomForClient } from "../../../../../lib/trainerClients";
+import { requireCoachingPlan } from "../../../../../lib/trainerClients";
 import { PROGRAM_MANAGER_ROLES } from "../../../../../lib/programs";
 import { ROLES } from "../../../../../lib/profile";
 import { withLogging } from "../../../../../lib/apiHandler";
@@ -35,8 +35,9 @@ export const POST = withLogging("POST /api/trainer/clients/[userId]", async (req
   if (client && !mayHaveTrainer(client)) {
     return NextResponse.json({ error: "This user isn't on the Pro plan, so they can't have a trainer." }, { status: 400 });
   }
-  const full = await checkRoomForClient(trainer);
-  if (full) return full;
+  // Pro members don't take up a client place — only a live trainer plan is needed.
+  const notCoaching = requireCoachingPlan(trainer);
+  if (notCoaching) return notCoaching;
 
   try {
     await ddb.send(
@@ -72,11 +73,12 @@ export const DELETE = withLogging("DELETE /api/trainer/clients/[userId]", async 
     return NextResponse.json({ error: "Client not found" }, { status: 404 });
   }
 
-  const { released, toTrial, user } = await releaseClient(client, trainer.userId);
+  const { released, toTrial, toBasic, user } = await releaseClient(client, trainer.userId);
   if (!released) return NextResponse.json({ error: "Client not found" }, { status: 404 });
 
-  const emailed = toTrial
+  const emailed =
+    toTrial || toBasic
     ? await emailReleasedClient(user, { trainerName: trainer.name?.trim(), appBase: siteBase(request) })
     : false;
-  return NextResponse.json({ ok: true, toTrial, emailed });
+  return NextResponse.json({ ok: true, toTrial, toBasic, emailed });
 });

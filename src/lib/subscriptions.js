@@ -11,8 +11,12 @@ import {
   accessFor,
   audienceFor,
   formatPrice,
+  PLAN_KEYS,
+  canUpgradeAsClient,
   isBillingExempt,
+  isClientPro,
   isInPerson,
+  isTrainerClientPlan,
   isOwnBuild,
   isTrainerPlan,
 } from "./billing";
@@ -91,6 +95,20 @@ async function saveBilling(user, changes) {
   }
 }
 
+// An upgraded client (client_pro) whose paid month ends without renewing —
+// cancelled, or the card failed — goes back to being their PT's free in-
+// person client rather than losing the app (and their PT). Their card is
+// kept for if they upgrade again.
+function backToInPerson(sub, atIso) {
+  return {
+    plan: PLAN_KEYS.IN_PERSON,
+    status: SUBSCRIPTION_STATUS.ACTIVE,
+    startedAt: atIso,
+    ...(sub.paymentMethod && { paymentMethod: sub.paymentMethod }),
+    upgradeEndedAt: atIso,
+  };
+}
+
 async function reload(userId) {
   const { Item } = await ddb.send(new GetCommand({ TableName: TABLES.users, Key: { userId }, ConsistentRead: true }));
   return Item;
@@ -125,6 +143,13 @@ export async function refreshSubscription(user, now = Date.now()) {
     for (let i = 0; i < MAX_CATCH_UP_RENEWALS; i++) {
       if (sub.status !== SUBSCRIPTION_STATUS.ACTIVE || new Date(sub.currentPeriodEnd).getTime() > now) break;
       changed = true;
+      const upgradedClient = isClientPro(sub.plan) && !!user.ptUserId;
+      if (upgradedClient && sub.cancelAtPeriodEnd) {
+        const back = backToInPerson(sub, sub.currentPeriodEnd);
+        for (const key of Object.keys(sub)) delete sub[key];
+        Object.assign(sub, back);
+        break;
+      }
       if (sub.cancelAtPeriodEnd) {
         Object.assign(sub, { status: SUBSCRIPTION_STATUS.EXPIRED, endedAt: sub.currentPeriodEnd, cancelAtPeriodEnd: false });
         break;
@@ -142,6 +167,12 @@ export async function refreshSubscription(user, now = Date.now()) {
       });
       payments.push(payment);
       if (payment.status !== "succeeded") {
+        if (upgradedClient) {
+          const back = backToInPerson(sub, sub.currentPeriodEnd);
+          for (const key of Object.keys(sub)) delete sub[key];
+          Object.assign(sub, back, { failedAt: payment.at });
+          break;
+        }
         Object.assign(sub, { status: SUBSCRIPTION_STATUS.PAST_DUE, failedAt: payment.at });
         break;
       }
@@ -267,7 +298,7 @@ function planAction(user, action, body, now, clientCount = 0) {
           },
         }),
         message: asTrainer
-          ? `Your ${TRIAL_DAYS}-day trainer trial has started — you can take on up to ${PLANS[planKey].clientLimit} clients.`
+          ? `Your ${TRIAL_DAYS}-day trainer trial has started — you can have up to ${PLANS[planKey].clientLimit} in-person clients.`
           : `Your ${TRIAL_DAYS}-day free trial has started.`,
       };
     }
@@ -276,13 +307,22 @@ function planAction(user, action, body, now, clientCount = 0) {
       const target = body.plan;
       const plan = PLANS[target];
       if (!plan || plan.pricePence === 0) return fail(400, "Choose a monthly plan.");
+      // In-person clients stay with their PT: the only plan they can choose
+      // is the discounted upgrade, and only an in-person client can take it.
+      const withTheirPt = isTrainerClientPlan(sub?.plan) && !!user.ptUserId;
+      if (withTheirPt && !isClientPro(target)) {
+        return fail(400, `You're your trainer's in-person client — upgrade to ${PLANS[PLAN_KEYS.CLIENT_PRO].name} instead.`);
+      }
+      if (isClientPro(target) && !canUpgradeAsClient(user, now) && !(isClientPro(sub?.plan) && live)) {
+        return fail(400, `${plan.name} is only for in-person clients of a trainer.`);
+      }
       if (audienceFor(user) === AUDIENCES.TRAINER && plan.audience !== AUDIENCES.TRAINER) {
         return fail(400, "Trainer accounts need a trainer plan.");
       }
       if (plan.audience === AUDIENCES.TRAINER && clientCount > plan.clientLimit) {
         return fail(
           409,
-          `${plan.name} allows up to ${plan.clientLimit} clients and you have ${clientCount}. ` +
+          `${plan.name} allows up to ${plan.clientLimit} in-person clients and you have ${clientCount}. ` +
             `Release ${clientCount - plan.clientLimit} first, or choose a bigger plan.`
         );
       }
@@ -321,6 +361,12 @@ function planAction(user, action, body, now, clientCount = 0) {
     case "cancel": {
       if (!live || sub.status !== SUBSCRIPTION_STATUS.ACTIVE || isInPerson(sub.plan)) return fail(400, "There's no paid plan to cancel.");
       delete sub.pendingPlan;
+      if (isClientPro(sub.plan)) {
+        return {
+          changes: { subscription: { ...sub, cancelAtPeriodEnd: true } },
+          message: `Cancelled — you keep ${PLANS[sub.plan].name} until ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")}, then go back to being a free in-person client.`,
+        };
+      }
       return {
         changes: { subscription: { ...sub, cancelAtPeriodEnd: true } },
         message: `Cancelled — you keep access until ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")}.`,

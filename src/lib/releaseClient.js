@@ -1,0 +1,119 @@
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { ddb, TABLES } from "./dynamo";
+import { PLAN_KEYS, SUBSCRIPTION_STATUS, TRIAL_DAYS, isInPerson } from "./billing";
+import { ROLES } from "./profile";
+import { sendReleasedToTrialEmail } from "./email";
+import { listProgramsForOwner } from "./programs";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Releasing a client from their PT — whether the PT releases them, the PT
+// stops being a PT, or the PT's account is deleted. The client goes back
+// to having no trainer. An in-person client (free while their PT covered
+// them) is also moved onto a free trial in the same write — so they never
+// end up with no plan — and is emailed to say so (see emailReleasedClient).
+// Every programme they have becomes read-only (see lockProgrammes).
+//
+// `client`: their users row (at least userId and subscription). Returns
+// { released, toTrial, user } — released false if they weren't this PT's
+// client any more (or their plan changed meanwhile); `user` is the row after.
+export async function releaseClient(client, ptUserId, now = Date.now()) {
+  const toTrial = isInPerson(client.subscription?.plan);
+  const nowIso = new Date(now).toISOString();
+  const values = { ":pt": ptUserId };
+  let update = "REMOVE ptUserId, ptAssignedAt";
+  let condition = "ptUserId = :pt";
+  const names = {};
+
+  if (toTrial) {
+    update =
+      "SET #sub = :sub, #role = :user, trialUsedAt = if_not_exists(trialUsedAt, :now), " +
+      "billingVersion = if_not_exists(billingVersion, :zero) + :one, updatedAt = :now " +
+      update;
+    // Only if they're still on the in-person plan (nothing changed it meanwhile).
+    condition += " AND #sub.#plan = :inPerson";
+    Object.assign(names, { "#sub": "subscription", "#plan": "plan", "#role": "role" });
+    Object.assign(values, {
+      ":sub": {
+        plan: PLAN_KEYS.TRIAL,
+        status: SUBSCRIPTION_STATUS.TRIALING,
+        startedAt: nowIso,
+        trialEndsAt: new Date(now + TRIAL_DAYS * DAY_MS).toISOString(),
+        // Why they're on a trial — for support, and the admin Users page.
+        fromInPerson: { ptUserId, releasedAt: nowIso },
+      },
+      ":user": ROLES.USER,
+      ":now": nowIso,
+      ":zero": 0,
+      ":one": 1,
+      ":inPerson": PLAN_KEYS.IN_PERSON,
+    });
+  }
+
+  try {
+    const { Attributes } = await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.users,
+        Key: { userId: client.userId },
+        UpdateExpression: update,
+        ConditionExpression: condition,
+        ...(Object.keys(names).length && { ExpressionAttributeNames: names }),
+        ExpressionAttributeValues: values,
+        ReturnValues: "ALL_NEW",
+      })
+    );
+    if (toTrial) await lockProgrammes(client.userId, nowIso);
+    return { released: true, toTrial, user: Attributes };
+  } catch (err) {
+    if (err.name === "ConditionalCheckFailedException") return { released: false, toTrial: false, user: null };
+    throw err;
+  }
+}
+
+// Makes all of a released in-person client's programmes read-only — trainer-
+// and user-led alike. They keep viewing them and their logged workouts; they
+// can make user-led ones editable again within their plan's limit (POST
+// /api/programs/[programId]/unlock). Best effort: the release has already
+// happened, so a failure is logged rather than thrown.
+async function lockProgrammes(userId, nowIso) {
+  try {
+    const programs = await listProgramsForOwner(userId);
+    await Promise.all(
+      programs.map((program) =>
+        ddb.send(
+          new UpdateCommand({
+            TableName: TABLES.programs,
+            Key: { programId: program.programId },
+            UpdateExpression: "SET readOnly = :true, readOnlyAt = :now, updatedAt = :now REMOVE adoptedAt",
+            ConditionExpression: "attribute_exists(programId)",
+            ExpressionAttributeValues: { ":true": true, ":now": nowIso },
+          })
+        ).catch((err) => {
+          if (err.name !== "ConditionalCheckFailedException") throw err; // deleted meanwhile — fine
+        })
+      )
+    );
+  } catch (err) {
+    console.error("Locking released client's programmes failed", { userId, error: err.name, message: err.message });
+  }
+}
+
+// Emails a released in-person client about their trial. Best effort: a
+// failed email is logged, never undoes the release. `appBase`: the site's
+// address for the link in the email (null → no link).
+export async function emailReleasedClient(user, { trainerName, appBase }) {
+  if (!user?.email) return false;
+  try {
+    await sendReleasedToTrialEmail({
+      to: user.email,
+      clientName: user.name?.trim(),
+      trainerName,
+      trialEndsAt: user.subscription?.trialEndsAt,
+      appBase,
+    });
+    return true;
+  } catch (err) {
+    console.error("Release email failed", { userId: user.userId, error: err.name, message: err.message });
+    return false;
+  }
+}

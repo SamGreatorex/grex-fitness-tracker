@@ -6,8 +6,10 @@ import { useParams, useRouter } from "next/navigation";
 import { api } from "../../../../lib/apiClient";
 import { useAuth } from "../../../../components/AuthProvider";
 import { formatHeight, formatWeight } from "../../../../lib/units";
+import { TRIAL_DAYS } from "../../../../lib/billing";
 import AppHeader from "../../../../components/AppHeader";
 import Avatar from "../../../../components/Avatar";
+import ConfirmDialog from "../../../../components/ConfirmDialog";
 import { useClient } from "../../useClient";
 import ClientProgress from "./ClientProgress";
 import styles from "../../page.module.css";
@@ -21,7 +23,9 @@ export default function TrainerClientPage() {
   // Shown in the trainer's own chosen units.
   const { profile: me } = useAuth();
   const [progress, setProgress] = useState(null);
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const [releasing, setReleasing] = useState(false);
+  const [releaseError, setReleaseError] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -37,17 +41,13 @@ export default function TrainerClientPage() {
   }, [userId, client]);
 
   const release = async () => {
-    const message = client.inPerson
-      ? `Release ${displayName}? They're your in-person client, so their free access ends — they'll need a plan of their own to keep using the app. Their programmes and history stay with them.`
-      : `Release ${displayName}? They'll go back to the available list for any PT to take on. Their programmes stay with them.`;
-    if (!window.confirm(message)) return;
     setReleasing(true);
-    setError("");
+    setReleaseError("");
     try {
       await api.delete(`/api/trainer/clients/${userId}`);
       router.push("/trainer");
     } catch (err) {
-      setError(err.message || "Could not release client.");
+      setReleaseError(err.message || "Could not release client.");
       setReleasing(false);
     }
   };
@@ -85,8 +85,8 @@ export default function TrainerClientPage() {
                 </Link>
               )}
               {client && (
-                <button type="button" className={styles.ghostButton} onClick={release} disabled={releasing}>
-                  {releasing ? "Releasing…" : "Release client"}
+                <button type="button" className={styles.ghostButton} onClick={() => setConfirmRelease(true)}>
+                  Release client
                 </button>
               )}
             </div>
@@ -101,6 +101,37 @@ export default function TrainerClientPage() {
           </>
         )}
       </main>
+
+      {confirmRelease && client && (
+        <ConfirmDialog
+          title={`Release ${displayName}?`}
+          confirmLabel="Release client"
+          busyLabel="Releasing…"
+          danger
+          busy={releasing}
+          error={releaseError}
+          onConfirm={release}
+          onCancel={() => {
+            setConfirmRelease(false);
+            setReleaseError("");
+          }}
+        >
+          {client.inPerson ? (
+            <>
+              <p>
+                They&apos;re your in-person client, so they&apos;ll move onto a free {TRIAL_DAYS}-day trial and we&apos;ll email them
+                to explain.
+              </p>
+              <p>
+                Their workout history stays with them. All their programmes become read only — they can make the user-led ones
+                editable again within their plan&apos;s limit, but trainer-led ones stay view only.
+              </p>
+            </>
+          ) : (
+            <p>They&apos;ll go back to the available list for any PT to take on. Their programmes stay with them.</p>
+          )}
+        </ConfirmDialog>
+      )}
     </>
   );
 }

@@ -247,6 +247,23 @@
   opacity: 0.8;
 }
 
+/* Read-only (released) user-led programme: adopt it to run it again. */
+.unlockButton {
+  height: 42px;
+  padding: 0 1.2rem;
+  margin: -0.75rem 0 1.5rem;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--accent);
+  color: #fff;
+}
+
+.unlockButton:hover {
+  opacity: 0.9;
+}
+
 .leadBadge {
   font-size: 0.7rem;
   font-weight: 700;

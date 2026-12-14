@@ -7,6 +7,8 @@ import { checkRoomForClient } from "../../../../../lib/trainerClients";
 import { PROGRAM_MANAGER_ROLES } from "../../../../../lib/programs";
 import { ROLES } from "../../../../../lib/profile";
 import { withLogging } from "../../../../../lib/apiHandler";
+import { emailReleasedClient, releaseClient } from "../../../../../lib/releaseClient";
+import { siteBase } from "../../../../../lib/invites";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -56,28 +58,25 @@ export const POST = withLogging("POST /api/trainer/clients/[userId]", async (req
 });
 
 // Release one of your own clients back to the unassigned pool. Their
-// programmes stay theirs. Allowed without a live plan, so a PT can get
-// under a smaller plan's client limit.
+// programmes stay theirs. An in-person client is moved onto a free trial
+// and emailed about it (see lib/releaseClient.js). Allowed without a live
+// plan, so a PT can get under a smaller plan's client limit.
+// Returns { ok, toTrial, emailed }.
 export const DELETE = withLogging("DELETE /api/trainer/clients/[userId]", async (request, { params }) => {
   const { user: trainer, denied } = await requireRole(request, PROGRAM_MANAGER_ROLES);
   if (denied) return denied;
 
   const { userId } = await params;
-  try {
-    await ddb.send(
-      new UpdateCommand({
-        TableName: TABLES.users,
-        Key: { userId },
-        UpdateExpression: "REMOVE ptUserId, ptAssignedAt",
-        ConditionExpression: "ptUserId = :pt",
-        ExpressionAttributeValues: { ":pt": trainer.userId },
-      })
-    );
-  } catch (err) {
-    if (err.name === "ConditionalCheckFailedException") {
-      return NextResponse.json({ error: "Client not found" }, { status: 404 });
-    }
-    throw err;
+  const { Item: client } = await ddb.send(new GetCommand({ TableName: TABLES.users, Key: { userId } }));
+  if (!client || client.ptUserId !== trainer.userId) {
+    return NextResponse.json({ error: "Client not found" }, { status: 404 });
   }
-  return NextResponse.json({ ok: true });
+
+  const { released, toTrial, user } = await releaseClient(client, trainer.userId);
+  if (!released) return NextResponse.json({ error: "Client not found" }, { status: 404 });
+
+  const emailed = toTrial
+    ? await emailReleasedClient(user, { trainerName: trainer.name?.trim(), appBase: siteBase(request) })
+    : false;
+  return NextResponse.json({ ok: true, toTrial, emailed });
 });

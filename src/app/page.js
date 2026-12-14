@@ -10,6 +10,7 @@ import AppHeader from "../components/AppHeader";
 import ProgramCard from "../components/ProgramCard";
 import TrainerCard from "../components/TrainerCard";
 import { PROGRAMME_PACK, accessFor, formatPrice, isInPerson, isOwnBuild } from "../lib/billing";
+import { canMakeEditable } from "../lib/programLead";
 import styles from "./page.module.css";
 
 function ReportsIcon() {
@@ -120,6 +121,9 @@ export default function Home() {
   const atLimit = access.programmeLimit != null && ownBuilt >= access.programmeLimit;
   // In-person clients run what their PT builds — no building their own.
   const inPerson = isInPerson(access.plan);
+  // Read-only programmes from their time as an in-person client that they
+  // could still make editable.
+  const adoptable = programs ? programs.filter(canMakeEditable).length : 0;
 
   return (
     <>
@@ -184,6 +188,13 @@ export default function Home() {
               );
             })}
           </div>
+        )}
+
+        {adoptable > 0 && !inPerson && (
+          <p className={styles.limitNote}>
+            Programmes from your trainer are read only. Open one marked &lsquo;open to make editable&rsquo; to run and change it
+            yourself{access.programmeLimit != null ? ` — it counts towards your ${access.programmeLimit}` : ""}.
+          </p>
         )}
 
         {programs &&

@@ -4,7 +4,7 @@ import { ddb, TABLES } from "./dynamo";
 import { ROLES } from "./profile";
 import { accessFor } from "./billing";
 import { CARDIO_LIMITS, EXERCISE_TYPES, isCardio } from "./exerciseTypes";
-import { PROGRAM_LEADS, isTrainerLed } from "./programLead";
+import { PROGRAM_LEADS, isOwnersOwn, isReadOnly, isTrainerLed } from "./programLead";
 import { slugify } from "./slugify";
 import { EXERCISE_NOTE_MAX_LENGTH, exerciseNoteKey } from "./exerciseNotes";
 import { LIFT_UNITS, kgToLb, lbToKg } from "./units";
@@ -71,9 +71,9 @@ export function canEditTemplate(user, template) {
 }
 
 // A programme the owner built for themselves (rather than their PT or an
-// admin building it for them).
+// admin building it for them), or adopted after being released.
 export function isSelfBuilt(program) {
-  return !!program && !program.isTemplate && program.createdBy === program.ownerUserId;
+  return isOwnersOwn(program);
 }
 
 // Whether `user` may edit, rename or delete this programme: a template's
@@ -81,6 +81,7 @@ export function isSelfBuilt(program) {
 // owner of a programme they built themselves.
 export async function canEditProgram(user, program) {
   if (program.isTemplate) return canEditTemplate(user, program);
+  if (isReadOnly(program)) return false;
   if (isSelfBuilt(program) && program.ownerUserId === user.userId) return true;
   return canManageUser(user, program.ownerUserId);
 }
@@ -89,7 +90,7 @@ export async function canEditProgram(user, program) {
 // programme: the owner for user-led ones; the owner's PT (or an admin) for
 // trainer-led ones.
 export async function canRunProgram(user, program) {
-  if (!user || !program || program.isTemplate) return false;
+  if (!user || !program || program.isTemplate || isReadOnly(program)) return false;
   if (isTrainerLed(program)) return canManageUser(user, program.ownerUserId);
   return program.ownerUserId === user.userId;
 }
@@ -100,8 +101,9 @@ export async function canRunProgram(user, program) {
 // runs with them. Never someone else's (not even for admins, who can still
 // change it from the builder).
 export async function canChangeExercisesMidWorkout(user, program) {
-  if (!program || program.isTemplate || program.createdBy !== user?.userId) return false;
-  return canRunProgram(user, program);
+  if (!program || program.isTemplate || !user) return false;
+  const mine = program.createdBy === user.userId || (!!program.adoptedAt && program.ownerUserId === user.userId);
+  return mine && canRunProgram(user, program);
 }
 
 // Runs and sessions are always stored under the programme owner's userId,

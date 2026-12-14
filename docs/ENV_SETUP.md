@@ -207,9 +207,22 @@ Rules:
 - **Where they're stored:** invites live on the PT's users row
   (`clientInvites`). Only a hash of each link's code is stored, so the link
   is shown to the PT just once, when it's sent.
-- **Releasing a client:** a PT releasing an in-person client (or losing them
-  any other way, e.g. the PT being deleted) ends the client's free access.
-  They're then asked to choose a plan of their own.
+- **Releasing a client:** when a PT releases an in-person client (or loses
+  them any other way — the PT is changed to a User, or their account is
+  deleted), the client is moved onto a free trial (`NEXT_PUBLIC_TRIAL_DAYS`
+  days, no card) in the same write, even if they've had a trial before, and
+  emailed through SES: they've been released, their workout history stays
+  (programmes their trainer ran with them are view only), and what Basic
+  and Pro add. The trial records `fromInPerson` ({ ptUserId, releasedAt }),
+  shown on the admin Users page. A failed email is logged ("Release email
+  failed") but doesn't undo the release. See `src/lib/releaseClient.js`.
+  All of their programmes are also set `readOnly: true` (viewable, but
+  nobody can run, edit or delete them). From the programme's page the
+  client can **Make editable** a user-led one (`POST
+  /api/programs/[programId]/unlock`), which sets `adoptedAt` and counts it
+  towards their plan's programme limit (5 on the trial and Basic);
+  trainer-led ones stay read-only. A failure to lock programmes is logged
+  ("Locking released client's programmes failed").
 - **Paying members:** a paying member who accepts an invite has their own
   plan replaced, and isn't charged again.
 

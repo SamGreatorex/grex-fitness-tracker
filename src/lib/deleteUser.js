@@ -3,13 +3,18 @@ import { AdminDeleteUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/
 import { ddb, TABLES } from "./dynamo";
 import { deleteMediaObject } from "./s3";
 import { conversationIdsInvolving, keysForConversation } from "./chat";
+import { emailReleasedClient, releaseClient } from "./releaseClient";
 
 // Hardcoded rather than read from AWS_REGION — see src/lib/dynamo.js.
 const cognito = new CognitoIdentityProviderClient({ region: "eu-west-2" });
 
-// Clients of someone who's no longer a PT go back to the unassigned pool,
-// so other PTs can pick them up. Returns how many were released.
-export async function releaseClientsOf(ptUserId) {
+// Clients of someone who's no longer a PT (demoted, or their account
+// deleted) go back to the unassigned pool, so other PTs can pick them up.
+// In-person clients are moved onto a free trial and emailed (see
+// lib/releaseClient.js). `pt`: the PT's row (for their name in the email);
+// `appBase`: the site's address for the email's link. Returns how many
+// were released.
+export async function releaseClientsOf(pt, { appBase = null } = {}) {
   let released = 0;
   let ExclusiveStartKey;
   do {
@@ -18,26 +23,17 @@ export async function releaseClientsOf(ptUserId) {
         TableName: TABLES.users,
         IndexName: "PtIndex",
         KeyConditionExpression: "ptUserId = :pt",
-        ExpressionAttributeValues: { ":pt": ptUserId },
-        ProjectionExpression: "userId",
+        ExpressionAttributeValues: { ":pt": pt.userId },
+        ProjectionExpression: "userId, email, #name, subscription",
+        ExpressionAttributeNames: { "#name": "name" },
         ExclusiveStartKey,
       })
     );
-    for (const { userId } of page.Items ?? []) {
-      try {
-        await ddb.send(
-          new UpdateCommand({
-            TableName: TABLES.users,
-            Key: { userId },
-            UpdateExpression: "REMOVE ptUserId, ptAssignedAt",
-            ConditionExpression: "ptUserId = :pt",
-            ExpressionAttributeValues: { ":pt": ptUserId },
-          })
-        );
-        released++;
-      } catch (err) {
-        if (err.name !== "ConditionalCheckFailedException") throw err;
-      }
+    for (const client of page.Items ?? []) {
+      const result = await releaseClient(client, pt.userId);
+      if (!result.released) continue;
+      released++;
+      if (result.toTrial) await emailReleasedClient(result.user, { trainerName: pt.name?.trim(), appBase });
     }
     ExclusiveStartKey = page.LastEvaluatedKey;
   } while (ExclusiveStartKey);
@@ -120,7 +116,7 @@ async function deleteCognitoUser(user) {
 // Order matters: sign-in is removed first (so they can't log back in and
 // recreate a profile mid-delete), the users row last (so if anything fails
 // part-way the admin can simply press Delete again to finish it).
-export async function deleteUserCompletely(user) {
+export async function deleteUserCompletely(user, { appBase = null } = {}) {
   const { userId } = user;
   const summary = { cognito: await deleteCognitoUser(user) };
 
@@ -144,7 +140,7 @@ export async function deleteUserCompletely(user) {
   }
 
   // If they were a PT, their clients become unassigned.
-  summary.clientsReleased = await releaseClientsOf(userId);
+  summary.clientsReleased = await releaseClientsOf(user, { appBase });
 
   if (user.avatarKey) await deleteMediaObject(user.avatarKey);
 

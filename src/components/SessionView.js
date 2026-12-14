@@ -30,7 +30,7 @@ async function historyBefore(completedAt, userId) {
 import { effortColor, effortLabel } from "../lib/effort";
 import { formatCardio } from "../lib/exerciseTypes";
 import { formatSetWeight } from "../lib/units";
-import { isTrainerLed, programmeBasePath } from "../lib/programLead";
+import { isReadOnly, isTrainerLed, programmeBasePath } from "../lib/programLead";
 import styles from "./SessionView.module.css";
 
 // A session that's already been logged: its summary and every set, with
@@ -104,7 +104,7 @@ export default function SessionView() {
 
   const restartHref = `${basePath}/day/${session.dayId}?runId=${encodeURIComponent(session.runId)}&week=${session.week}`;
   // Only whoever runs the programme — not a client viewing a trainer-led one.
-  const canChange = !(isTrainerLed(program) && !clientUserId);
+  const canChange = !(isTrainerLed(program) && !clientUserId) && !isReadOnly(program);
 
   if (editing && canChange) {
     return (

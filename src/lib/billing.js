@@ -291,8 +291,14 @@ export function mayHaveTrainer(user, now = Date.now()) {
   return !!PLANS[sub.pendingPlan ?? sub.plan]?.trainer;
 }
 
-// Programmes a user built for themselves — the ones their plan's limit
-// counts (programmes a trainer builds for them don't).
+// Programmes a user built for themselves (or adopted after their trainer
+// released them) — the ones their plan's limit counts. Programmes a trainer
+// builds for them don't, and nor do read-only ones (see programLead.js).
 export function isOwnBuild(program, userId) {
-  return !program.isTemplate && program.ownerUserId === userId && program.createdBy === userId;
+  return (
+    !program.isTemplate &&
+    !program.readOnly &&
+    program.ownerUserId === userId &&
+    (program.createdBy === userId || !!program.adoptedAt)
+  );
 }

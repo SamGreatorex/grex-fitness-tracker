@@ -170,7 +170,10 @@ function planSummary(u) {
   }
   if (!a.hasAccess) return { badge: plan.name, tone: "bad", detail: `Ended ${fmt(sub.endedAt ?? sub.trialEndsAt ?? sub.currentPeriodEnd)}` };
   if (sub.status === SUBSCRIPTION_STATUS.TRIALING) {
-    return { badge: plan.name, tone: "trial", detail: `${a.trialDaysLeft} day${a.trialDaysLeft === 1 ? "" : "s"} left · ends ${fmt(sub.trialEndsAt)}` };
+    const left = `${a.trialDaysLeft} day${a.trialDaysLeft === 1 ? "" : "s"} left · ends ${fmt(sub.trialEndsAt)}`;
+    // Started when their PT released them from in-person training.
+    const from = sub.fromInPerson ? `Released by their PT ${fmt(sub.fromInPerson.releasedAt)} · ` : "";
+    return { badge: plan.name, tone: "trial", detail: from + left };
   }
   const tone = sub.plan === PLAN_KEYS.PRO || isTrainerPlan(sub.plan) ? "pro" : "basic";
   if (sub.cancelAtPeriodEnd) return { badge: plan.name, tone, detail: `Cancelled · access until ${fmt(sub.currentPeriodEnd)}` };

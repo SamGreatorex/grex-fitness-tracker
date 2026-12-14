@@ -7,6 +7,7 @@ import { useAuth } from "../../../../components/AuthProvider";
 import { api } from "../../../../lib/apiClient";
 import AppHeader from "../../../../components/AppHeader";
 import ProgrammeBuilder from "../../../../components/ProgrammeBuilder";
+import { isOwnersOwn, isReadOnly } from "../../../../lib/programLead";
 import styles from "../../builder.module.css";
 
 // A user editing a programme they built themselves. (Ones their PT built
@@ -28,7 +29,7 @@ export default function EditOwnProgrammePage() {
     (async () => {
       try {
         const { program } = await api.get(`/api/programs/${programId}`);
-        if (program.ownerUserId !== user.userId || program.createdBy !== user.userId) {
+        if (program.ownerUserId !== user.userId || !isOwnersOwn(program) || isReadOnly(program)) {
           throw new Error("Only programmes you built yourself can be edited here.");
         }
         setProgram(program);

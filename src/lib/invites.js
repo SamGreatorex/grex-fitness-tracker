@@ -78,6 +78,21 @@ export function joinLink(base, ptUserId, code) {
   return url.toString();
 }
 
+// Where a request came from — only for links shown back to the person who
+// made it, or emailed from a local dev server (see siteBase).
+export function requestOrigin(request) {
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
+  return host ? `${proto}://${host}` : new URL(request.url).origin;
+}
+
+// The address to put in emailed links: APP_URL, or on a local dev server
+// (`next dev`) the address in use. Deployed without APP_URL: null — the
+// request's host is the sender's to choose, so it's never emailed.
+export function siteBase(request) {
+  return appUrl() ?? (process.env.NODE_ENV === "development" ? requestOrigin(request) : null);
+}
+
 export function appUrl() {
   const value = process.env.APP_URL;
   if (!value) return null;

@@ -6,7 +6,8 @@ import { saveInvites } from "../../../../lib/inviteStore";
 import { sendInviteEmail } from "../../../../lib/email";
 import {
   MAX_PENDING_INVITES,
-  appUrl,
+  requestOrigin,
+  siteBase,
   inviteView,
   joinLink,
   newInvite,
@@ -24,14 +25,6 @@ export const GET = withLogging("GET /api/trainer/invites", async (request) => {
   if (denied) return denied;
   return NextResponse.json({ invites: pendingInvites(trainer).map(inviteView) });
 });
-
-// Where the request came from — only for a link shown back to the PT
-// themselves, never for one that's emailed (see appUrl).
-function requestOrigin(request) {
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-  return host ? `${proto}://${host}` : new URL(request.url).origin;
-}
 
 // Invite someone to be your in-person client: { email, name? }. Inviting an
 // address again replaces its earlier invite (a fresh link). Pending invites
@@ -61,10 +54,8 @@ export const POST = withLogging("POST /api/trainer/invites", async (request) => 
     return NextResponse.json({ error: "Your invites were just changed — please try again." }, { status: 409 });
   }
 
-  // On a local dev server (`next dev`) the address in use is fine for the
-  // emailed link too, so emails work there without APP_URL. Deployed, the
-  // request's host is the sender's to choose, so APP_URL is required.
-  const base = appUrl() ?? (process.env.NODE_ENV === "development" ? requestOrigin(request) : null);
+  // APP_URL (or, on a local dev server, the address in use) — see siteBase.
+  const base = siteBase(request);
   const link = joinLink(base ?? requestOrigin(request), trainer.userId, code);
   let emailed = false;
   let emailProblem = null;

@@ -8,7 +8,9 @@ import { useAuth } from "./AuthProvider";
 import { api } from "../lib/apiClient";
 import AppHeader from "./AppHeader";
 import WeekProgress from "./WeekProgress";
-import { isTrainerLed, programmeBasePath } from "../lib/programLead";
+import { canMakeEditable, isOwnersOwn, isReadOnly, isTrainerLed, programmeBasePath } from "../lib/programLead";
+import { accessFor } from "../lib/billing";
+import ConfirmDialog from "./ConfirmDialog";
 import { formatCardio, isCardio } from "../lib/exerciseTypes";
 import styles from "./ProgrammeDetail.module.css";
 
@@ -17,11 +19,13 @@ import styles from "./ProgrammeDetail.module.css";
 // /trainer/clients/[userId]/programmes/[programId]/run page — the `userId`
 // route param is set only in the latter, meaning a trainer is running this
 // (trainer-led) programme for that client. A client opening one of their
-// own trainer-led programmes gets it view-only.
+// own trainer-led programmes gets it view-only, as does anyone opening a
+// read-only one (frozen when their trainer released them as an in-person
+// client) — a user-led one of those can be made editable again.
 export default function ProgrammeDetail({ clientName }) {
   const { programId, userId: clientUserId } = useParams();
   const router = useRouter();
-  const { user, loading: sessionLoading } = useAuth();
+  const { user, profile, loading: sessionLoading } = useAuth();
   const basePath = programmeBasePath(programId, clientUserId);
   // Runs/sessions are stored under the client; a trainer asks for theirs.
   const subject = clientUserId ? { userId: clientUserId } : {};
@@ -38,6 +42,9 @@ export default function ProgrammeDetail({ clientName }) {
   const [starting, setStarting] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [error, setError] = useState("");
+  const [confirmUnlock, setConfirmUnlock] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState("");
 
   useEffect(() => {
     if (!sessionLoading && !user) router.replace(loginHref());
@@ -120,6 +127,20 @@ export default function ProgrammeDetail({ clientName }) {
     }
   };
 
+  const unlock = async () => {
+    setUnlocking(true);
+    setUnlockError("");
+    try {
+      const { program: updated } = await api.post(`/api/programs/${programId}/unlock`);
+      setProgram(updated);
+      setConfirmUnlock(false);
+    } catch (err) {
+      setUnlockError(err.message || "Could not make this programme editable.");
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
   if (sessionLoading || !user) return null;
 
   const backHref = clientUserId ? `/trainer/clients/${clientUserId}` : "/";
@@ -135,10 +156,14 @@ export default function ProgrammeDetail({ clientName }) {
   }
 
   const trainerLed = isTrainerLed(program);
-  // The client looking at a programme their trainer runs with them.
-  const viewOnly = trainerLed && !clientUserId;
-  // One the client built themselves — fully editable from the builder.
-  const ownBuild = !clientUserId && program.ownerUserId === user.userId && program.createdBy === user.userId;
+  const readOnly = isReadOnly(program);
+  // The client looking at a programme their trainer runs with them, or
+  // anyone looking at a read-only one.
+  const viewOnly = (trainerLed && !clientUserId) || readOnly;
+  // One the client built (or adopted) themselves — fully editable from the builder.
+  const ownBuild = !clientUserId && !readOnly && program.ownerUserId === user.userId && isOwnersOwn(program);
+  const mayUnlock = !clientUserId && program.ownerUserId === user.userId && canMakeEditable(program);
+  const programmeLimit = accessFor(profile).programmeLimit;
   const canStart = !run && !viewOnly;
   const dayHref = (day) => `${basePath}/day/${day.dayId}?runId=${encodeURIComponent(run.runId)}&week=${run.currentWeek}`;
 
@@ -178,7 +203,31 @@ export default function ProgrammeDetail({ clientName }) {
           {[program.goal, `${program.days.length} days/week`, `${program.durationWeeks} weeks`].filter(Boolean).join(" · ")}
         </p>
 
-        {trainerLed && (
+        {readOnly && !clientUserId ? (
+          <>
+          <div className={styles.leadNote}>
+            <span className={styles.leadBadge}>Read only</span>
+            {trainerLed ? (
+              <span>
+                {program.createdByName || "Your trainer"} ran this programme with you. It stays view only — you can still see it and
+                the workouts you logged.
+              </span>
+            ) : (
+              <>
+                <span>
+                  This programme came from your time with your trainer, so it&apos;s view only. Make it editable to run and change it
+                  yourself.
+                </span>
+              </>
+            )}
+          </div>
+          {mayUnlock && (
+            <button type="button" className={styles.unlockButton} onClick={() => setConfirmUnlock(true)}>
+              Make editable
+            </button>
+          )}
+          </>
+        ) : trainerLed && (
           <p className={styles.leadNote}>
             <span className={styles.leadBadge}>Trainer led</span>
             {clientUserId
@@ -327,6 +376,28 @@ export default function ProgrammeDetail({ clientName }) {
           </p>
         )}
       </main>
+
+      {confirmUnlock && (
+        <ConfirmDialog
+          title={`Make "${program.name}" editable?`}
+          confirmLabel="Make editable"
+          busyLabel="Saving…"
+          busy={unlocking}
+          error={unlockError}
+          onConfirm={unlock}
+          onCancel={() => {
+            setConfirmUnlock(false);
+            setUnlockError("");
+          }}
+        >
+          <p>You&apos;ll be able to run it, edit it and delete it, like a programme you built yourself.</p>
+          {programmeLimit != null && (
+            <p>
+              It counts as one of the {programmeLimit} programmes your plan allows, and can&apos;t be made read only again.
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
     </>
   );
 }

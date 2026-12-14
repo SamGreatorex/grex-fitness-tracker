@@ -10,6 +10,25 @@ export function isTrainerLed(program) {
   return program?.ledBy === PROGRAM_LEADS.TRAINER;
 }
 
+// Read-only programmes: when a trainer releases an in-person client, every
+// programme the client has is frozen (readOnly: true) — they can view it and
+// the workouts logged against it, but nobody can run, edit or delete it.
+// The client may make a user-led one editable again (adopt it) within their
+// plan's programme limit; trainer-led ones stay read-only for good.
+export function isReadOnly(program) {
+  return !!program?.readOnly;
+}
+
+export function canMakeEditable(program) {
+  return isReadOnly(program) && !isTrainerLed(program);
+}
+
+// Whether the owner treats a programme as their own build: they made it, or
+// they adopted it after being released (see isReadOnly).
+export function isOwnersOwn(program) {
+  return !!program && !program.isTemplate && (program.createdBy === program.ownerUserId || !!program.adoptedAt);
+}
+
 // Where a programme's screens live: the client's own /programs pages, or —
 // when a trainer is running it for `clientUserId` — under trainer mode.
 export function programmeBasePath(programId, clientUserId) {

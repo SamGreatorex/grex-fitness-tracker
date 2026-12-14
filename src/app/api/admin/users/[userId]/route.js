@@ -6,7 +6,7 @@ import { ROLES } from "../../../../../lib/profile";
 import { PROGRAM_MANAGER_ROLES } from "../../../../../lib/programs";
 import { deleteUserCompletely, releaseClientsOf } from "../../../../../lib/deleteUser";
 import { withLogging } from "../../../../../lib/apiHandler";
-import { adminUserView } from "../../../../../lib/invites";
+import { adminUserView, siteBase } from "../../../../../lib/invites";
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -63,7 +63,7 @@ export const PATCH = withLogging("PATCH /api/admin/users/[userId]", async (reque
   );
 
   const demoted = PROGRAM_MANAGER_ROLES.includes(target.role) && set.role && !PROGRAM_MANAGER_ROLES.includes(set.role);
-  if (demoted) await releaseClientsOf(userId);
+  if (demoted) await releaseClientsOf(target, { appBase: siteBase(request) });
 
   return NextResponse.json({ user: adminUserView(result.Attributes), releasedClients: demoted });
 });
@@ -84,7 +84,7 @@ export const DELETE = withLogging("DELETE /api/admin/users/[userId]", async (req
   const { Item: target } = await ddb.send(new GetCommand({ TableName: TABLES.users, Key: { userId } }));
   if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-  const summary = await deleteUserCompletely(target);
+  const summary = await deleteUserCompletely(target, { appBase: siteBase(request) });
   console.log(`[ADMIN] ${admin.userId} deleted user ${userId}`, summary);
   return NextResponse.json({ ok: true, summary });
 });

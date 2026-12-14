@@ -1,4 +1,5 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+import { PLANS, PLAN_KEYS, PROGRAMME_PACK, TRIAL_DAYS, formatPrice } from "./billing";
 
 // Emails the app sends itself (sign-up and password codes are Cognito's).
 // Sent through Amazon SES in eu-west-2 from EMAIL_FROM, default
@@ -39,6 +40,77 @@ export async function sendInviteEmail({ to, trainerName, clientName, link, expir
 <p>Sign up (or sign in) with this email address. The invite works until ${escapeHtml(until)}.</p>
 <p style="color:#666">If you weren't expecting this, you can ignore it.</p>`;
 
+  await send({ to, replyTo, subject, text, html });
+}
+
+const longDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+// Tells an in-person client their PT has released them and they're now on
+// a free trial: what they keep, what the trial gives them, and what Basic
+// and Pro add. Prices and features come from PLANS, so they stay in step.
+// `appBase`: the site's address for the "Choose a plan" link (null → none).
+export async function sendReleasedToTrialEmail({ to, clientName, trainerName, trialEndsAt, appBase }) {
+  const trainer = trainerName || "Your personal trainer";
+  const hello = clientName ? `Hi ${clientName},` : "Hi,";
+  const until = trialEndsAt ? longDate(trialEndsAt) : null;
+  const basic = PLANS[PLAN_KEYS.BASIC];
+  const pro = PLANS[PLAN_KEYS.PRO];
+  const link = appBase ? new URL("/subscribe", appBase).toString() : null;
+  const subject = "You're now on a free trial of Fit4 The Future Online";
+
+  const intro = `${trainer} has ended your in-person training, so you're no longer linked to them on Fit4 The Future Online. Your account is still open, and we've started a free ${TRIAL_DAYS}-day trial for you — no card needed.`;
+  const keep = [
+    "All the workouts you've logged and your progress are still in the app for you to look back on.",
+    "Your programmes are now read only, so you can still see them and what you logged.",
+    "Programmes you ran yourself can be made editable again from the programme's page — each one counts towards your plan's programme limit. Ones your trainer ran with you stay view only.",
+  ];
+  const trial = [
+    "Build up to 5 programmes of your own and run them",
+    "Log your workouts and track your progress",
+    "Record your body measurements",
+  ];
+  const plans = [
+    { name: basic.name, price: `${formatPrice(basic.pricePence)}/month`, points: ["Full access to the app", "Build up to 5 programmes", `Add ${PROGRAMME_PACK.programmes} more any time for ${formatPrice(PROGRAMME_PACK.pricePence)}`] },
+    { name: pro.name, price: `${formatPrice(pro.pricePence)}/month`, points: ["Full access to the app", "Unlimited programmes", "Your own online personal trainer, who builds programmes for you", "Chat with your trainer in the app"] },
+  ];
+  const after = until
+    ? `Your trial runs until ${until}. To keep using the app after that, choose Basic or Pro as an online member:`
+    : "To keep using the app after your trial, choose Basic or Pro as an online member:";
+
+  const text = [
+    hello,
+    "",
+    intro,
+    "",
+    "What you keep",
+    ...keep.map((k) => `- ${k}`),
+    "",
+    "On your free trial you can",
+    ...trial.map((t) => `- ${t}`),
+    "",
+    after,
+    ...plans.flatMap((p) => ["", `${p.name} — ${p.price}`, ...p.points.map((x) => `- ${x}`)]),
+    "",
+    ...(link ? [`Choose a plan: ${link}`, ""] : []),
+    "Thanks for training with us.",
+  ].join("\n");
+
+  const list = (items) => `<ul style="margin:0 0 16px;padding-left:20px">${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`;
+  const html = `<p>${escapeHtml(hello)}</p>
+<p>${escapeHtml(intro)}</p>
+<p style="margin-bottom:4px"><strong>What you keep</strong></p>
+${list(keep)}
+<p style="margin-bottom:4px"><strong>On your free trial you can</strong></p>
+${list(trial)}
+<p>${escapeHtml(after)}</p>
+${plans.map((p) => `<p style="margin-bottom:4px"><strong>${escapeHtml(p.name)}</strong> — ${escapeHtml(p.price)}</p>${list(p.points)}`).join("\n")}
+${link ? `<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#db2727;color:#fff;border-radius:999px;text-decoration:none;font-weight:600">Choose a plan</a></p>` : ""}
+<p style="color:#666">Thanks for training with us.</p>`;
+
+  await send({ to, subject, text, html });
+}
+
+async function send({ to, replyTo, subject, text, html }) {
   await ses().send(
     new SendEmailCommand({
       FromEmailAddress: FROM,

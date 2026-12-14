@@ -104,28 +104,10 @@
   color: var(--accent-text);
 }
 
-.danger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  padding: 0 0.95rem;
-  border-radius: 10px;
-  border: 1px solid #dc2626;
-  background: transparent;
-  color: #f87171;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-}
 
-.danger:hover:not(:disabled) {
-  background: rgba(220, 38, 38, 0.12);
-}
 
 .primary:disabled,
-.secondary:disabled,
-.danger:disabled {
+.secondary:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -218,4 +200,48 @@
   font-size: 0.75rem;
   opacity: 0.5;
   text-align: center;
+}
+
+/* Cancelling is deliberately low-key: a small underlined link, not a button. */
+.cancelLink {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  opacity: 0.6;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.cancelLink:hover:not(:disabled),
+.cancelLink:focus-visible {
+  opacity: 0.9;
+}
+
+.cancelLink:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+/* A cancelled (or changing) plan: the status and "Keep my plan" in one
+   tinted strip, the button on the right (below on narrow screens). */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 0.85rem 0.75rem 1rem;
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.07);
+}
+
+.notice .status {
+  flex: 1 1 14rem;
+  margin: 0;
 }

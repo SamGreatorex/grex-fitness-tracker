@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/apiClient";
 import styles from "./page.module.css";
+import Pager, { byName, pageOf } from "./Pager";
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -19,10 +20,11 @@ export default function InviteClients() {
   // The last invite sent: its link (shown once) and whether it was emailed.
   const [sent, setSent] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
     try {
-      setInvites((await api.get("/api/trainer/invites")).invites);
+      setInvites((await api.get("/api/trainer/invites")).invites.sort(byName));
     } catch (err) {
       setError(err.message || "Could not load your invites.");
     }
@@ -73,6 +75,8 @@ export default function InviteClients() {
       setCopied(false);
     }
   };
+
+  const paging = pageOf(invites ?? [], page);
 
   return (
     <section className={styles.invite}>
@@ -128,9 +132,11 @@ export default function InviteClients() {
       )}
 
       {invites?.length > 0 && (
-        <ul className={styles.list}>
-          {invites.map((i) => (
-            <li key={i.id} className={styles.row}>
+        <div>
+        <h3 className={styles.listLabel}>Waiting to join ({invites.length})</h3>
+        <ul className={styles.compactList}>
+          {paging.pageItems.map((i) => (
+            <li key={i.id} className={styles.compactRow}>
               <span className={styles.info}>
                 <span className={styles.name}>{i.name || i.email}</span>
                 <span className={styles.email}>
@@ -146,6 +152,8 @@ export default function InviteClients() {
             </li>
           ))}
         </ul>
+        <Pager label="Invites" {...paging} total={invites.length} onChange={setPage} />
+        </div>
       )}
     </section>
   );

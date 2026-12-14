@@ -7,6 +7,7 @@ import { useAuth } from "../../components/AuthProvider";
 import AppHeader from "../../components/AppHeader";
 import Avatar from "../../components/Avatar";
 import InviteClients from "./InviteClients";
+import Pager, { byName, pageOf } from "./Pager";
 import styles from "./page.module.css";
 
 function matches(user, q) {
@@ -22,6 +23,8 @@ export default function TrainerHome() {
   const { userId: myUserId } = useAuth();
   const [data, setData] = useState(null);
   const [search, setSearch] = useState("");
+  const [clientPage, setClientPage] = useState(0);
+  const [availablePage, setAvailablePage] = useState(0);
   const [busyUserId, setBusyUserId] = useState(null);
   const [error, setError] = useState("");
 
@@ -54,8 +57,10 @@ export default function TrainerHome() {
   };
 
   const q = search.trim().toLowerCase();
-  const clients = useMemo(() => data?.clients.filter((u) => matches(u, q)), [data, q]);
-  const available = useMemo(() => data?.available.filter((u) => matches(u, q)), [data, q]);
+  const clients = useMemo(() => data?.clients.filter((u) => matches(u, q)).sort(byName), [data, q]);
+  const available = useMemo(() => data?.available.filter((u) => matches(u, q)).sort(byName), [data, q]);
+  const clientPaging = pageOf(clients ?? [], clientPage);
+  const availablePaging = pageOf(available ?? [], availablePage);
   // Clients their plan allows (limit null = no limit, e.g. admins).
   const allowance = data?.allowance;
   const full = allowance?.limit != null && allowance.used >= allowance.limit;
@@ -77,7 +82,11 @@ export default function TrainerHome() {
           type="search"
           placeholder="Search by name or email"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setClientPage(0);
+            setAvailablePage(0);
+          }}
         />
 
         {error && <p className={styles.error}>{error}</p>}
@@ -100,11 +109,12 @@ export default function TrainerHome() {
             {data.clients.length === 0 ? "No clients yet — take someone on from the list below." : "No clients match."}
           </p>
         ) : (
-          <ul className={styles.list}>
-            {clients.map((c) => (
+          <>
+          <ul className={styles.compactList}>
+            {clientPaging.pageItems.map((c) => (
               <li key={c.userId}>
-                <Link href={`/trainer/clients/${c.userId}`} className={styles.row}>
-                  <Avatar src={c.avatarUrl} name={c.name} email={c.email} size={44} />
+                <Link href={`/trainer/clients/${c.userId}`} className={styles.compactRow}>
+                  <Avatar src={c.avatarUrl} name={c.name} email={c.email} size={32} />
                   <span className={styles.info}>
                     <span className={styles.name}>
                       {c.name || "No name yet"}
@@ -120,6 +130,8 @@ export default function TrainerHome() {
               </li>
             ))}
           </ul>
+          <Pager label="Clients" {...clientPaging} total={clients.length} onChange={setClientPage} />
+          </>
         )}
 
         <InviteClients />
@@ -139,10 +151,11 @@ export default function TrainerHome() {
         ) : available.length === 0 ? (
           <p className={styles.empty}>{data.available.length === 0 ? "Everyone has a PT right now." : "No users match."}</p>
         ) : (
-          <ul className={styles.list}>
-            {available.map((u) => (
-              <li key={u.userId} className={styles.row}>
-                <Avatar src={u.avatarUrl} name={u.name} email={u.email} size={44} />
+          <>
+          <ul className={styles.compactList}>
+            {availablePaging.pageItems.map((u) => (
+              <li key={u.userId} className={styles.compactRow}>
+                <Avatar src={u.avatarUrl} name={u.name} email={u.email} size={32} />
                 <span className={styles.info}>
                   <span className={styles.name}>
                     {u.name || "No name yet"}
@@ -162,6 +175,8 @@ export default function TrainerHome() {
               </li>
             ))}
           </ul>
+          <Pager label="Available users" {...availablePaging} total={available.length} onChange={setAvailablePage} />
+          </>
         )}
       </main>
     </>

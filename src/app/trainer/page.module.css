@@ -71,6 +71,100 @@ a.row:focus-visible {
   border-color: var(--accent);
 }
 
+/* Client lists: one card with thin dividers, so many rows stay short. */
+.compactList {
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+.compactList > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.compactRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.92rem;
+}
+
+a.compactRow:hover,
+a.compactRow:focus-visible {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.compactRow .info {
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.6rem;
+  row-gap: 0;
+}
+
+.compactRow .email {
+  font-size: 0.8rem;
+}
+
+.compactRow .chevron {
+  font-size: 1.2rem;
+}
+
+.compactRow .ghostButton {
+  height: 30px;
+  padding: 0 10px;
+}
+
+.listLabel {
+  margin-bottom: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.compactRow .secondaryButton {
+  height: 30px;
+  padding: 0 12px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.pagerText {
+  font-size: 0.82rem;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagerButton {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pagerButton:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.pagerButton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .info {
   flex: 1;
   min-width: 0;

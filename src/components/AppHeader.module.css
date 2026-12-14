@@ -17,7 +17,7 @@
   overflow: hidden;
 }
 
-/* F4TF Online logo (public/f4tf-mark.png), black background like the header.
+/* F4TF Online logo (components/Logo.js, transparent background).
    Taller than the plain mark to fit the ONLINE band; heights keep the
    F4TF letters the size they were. */
 .brand {
@@ -156,5 +156,10 @@
   .header {
     padding-left: 1rem;
     padding-right: 1rem;
+  }
+
+  /* Mode switcher, chat, day/night and avatar side by side on a phone. */
+  .right {
+    gap: 0.4rem;
   }
 }

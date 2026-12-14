@@ -213,7 +213,7 @@
 
 .success {
   font-size: 0.85rem;
-  color: #16a34a;
+  color: var(--success-text);
   background: rgba(22, 163, 74, 0.12);
   border-radius: 8px;
   padding: 8px 10px;
@@ -313,7 +313,7 @@
 
 .deleteButton:hover {
   opacity: 1;
-  color: #f87171;
+  color: var(--danger-text);
 }
 
 /* ---- Phone layout: tap-a-body-part card, then every field below ---- */
@@ -368,7 +368,7 @@
 .weightTileValue {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #4ade80;
+  color: var(--success-text);
 }
 
 .weightTileEmpty {
@@ -422,7 +422,7 @@
   padding: 3px 9px;
   border-radius: 999px;
   background: rgba(74, 222, 128, 0.15);
-  color: #4ade80;
+  color: var(--success-text);
   font-size: 0.72rem;
   font-weight: 700;
 }

@@ -175,7 +175,7 @@
   margin-top: -8px;
 }
 
-/* F4TF logo above the card (public/f4tf-logo.png, black background like the page). */
+/* F4TF logo above the card (components/Logo.js, transparent background). */
 .wordmark {
   display: flex;
   flex-direction: column;

@@ -2,6 +2,7 @@ import { Anton, Spinnaker } from "next/font/google";
 import { AuthProvider } from "../components/AuthProvider";
 import ProfileSetupDialog from "../components/ProfileSetupDialog";
 import SubscriptionGate from "../components/SubscriptionGate";
+import { THEME_SCRIPT } from "../lib/theme";
 import "./globals.css";
 
 // Fit4 The Future brand fonts (as on f4tf.co.uk): Anton for headings,
@@ -37,7 +38,13 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${anton.variable} ${spinnaker.variable}`}>
+    // data-theme: dark until THEME_SCRIPT (first thing in <head>, before
+    // anything paints) applies the saved choice — see lib/theme.js. It
+    // changes the attribute, hence suppressHydrationWarning.
+    <html lang="en" data-theme="dark" className={`${anton.variable} ${spinnaker.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <AuthProvider>
           {children}

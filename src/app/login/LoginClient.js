@@ -19,6 +19,7 @@ import PlanPicker, { AudienceSwitch } from "../../components/PlanPicker";
 import { SIGNUP_PLAN_KEY, safeRedirect } from "../../lib/loginRedirect";
 import { AUDIENCES, PLANS, PLAN_KEYS, TRIAL_DAYS, TRIAL_PLAN, formatPrice, isTrialPlan } from "../../lib/billing";
 import styles from "./login.module.css";
+import Logo from "../../components/Logo";
 
 
 // Where to go once signed in: a plan picked at sign-up goes straight on to
@@ -323,8 +324,7 @@ export default function LoginClient() {
     <main className={styles.page}>
       <div className={styles.shell}>
         <div className={styles.wordmark}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/f4tf-logo.png" alt="Fit4 The Future Online" width={814} height={544} className={styles.logo} />
+          <Logo variant="full" className={styles.logo} />
           <span className={styles.wordmarkTag}>Fitness tracker</span>
         </div>
         <div className={styles.card}>

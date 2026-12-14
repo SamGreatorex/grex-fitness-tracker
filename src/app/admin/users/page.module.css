@@ -79,12 +79,12 @@
 
 .tone_trial {
   border-color: rgba(250, 204, 21, 0.7);
-  color: #facc15;
+  color: var(--warn-text);
 }
 
 .tone_bad {
   border-color: rgba(248, 113, 113, 0.7);
-  color: #f87171;
+  color: var(--danger-text);
 }
 
 .tone_muted {
@@ -113,7 +113,7 @@
 }
 
 .paymentFailed {
-  color: #f87171;
+  color: var(--danger-text);
 }
 
 .error {
@@ -131,7 +131,7 @@
 
 .notice {
   font-size: 0.85rem;
-  color: #4ade80;
+  color: var(--success-text);
   background: rgba(74, 222, 128, 0.12);
   border-radius: 8px;
   padding: 8px 10px;
@@ -145,7 +145,7 @@
   border: 1px solid rgba(220, 38, 38, 0.5);
   border-radius: 8px;
   background: transparent;
-  color: #f87171;
+  color: var(--danger-text);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
@@ -345,11 +345,11 @@
 }
 
 .row:hover > * {
-  background: rgba(255, 255, 255, 0.025);
+  background: color-mix(in srgb, var(--foreground) 2.5%, transparent);
 }
 
 .groupOpen .row > * {
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
 .userCell {
@@ -421,12 +421,12 @@
 }
 
 .textBad {
-  color: #f87171;
+  color: var(--danger-text);
   font-weight: 700;
 }
 
 .textWarn {
-  color: #facc15;
+  color: var(--warn-text);
   font-weight: 700;
 }
 
@@ -491,7 +491,7 @@
 
 .detailsRow > td {
   padding: 0 0.75rem 0.9rem;
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
 .details {

@@ -9,7 +9,9 @@ import Avatar from "./Avatar";
 import Dropdown from "./Dropdown";
 import ChatButton from "./ChatButton";
 import { isBillingExempt } from "../lib/billing";
+import ThemeToggle from "./ThemeToggle";
 import styles from "./AppHeader.module.css";
+import Logo from "./Logo";
 
 export default function AppHeader({ backHref, backLabel }) {
   const { user, profile, signOut } = useAuth();
@@ -50,8 +52,7 @@ export default function AppHeader({ backHref, backLabel }) {
         ) : (
           <Link href="/" className={styles.brand} aria-label="Fit4 The Future Online — home">
             {/* The F4TF logo without its tagline (unreadable at this size). */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/f4tf-mark.png" alt="Fit4 The Future Online" width={680} height={474} className={styles.brandLogo} />
+            <Logo className={styles.brandLogo} />
           </Link>
         )}
       </div>
@@ -66,6 +67,7 @@ export default function AppHeader({ backHref, backLabel }) {
           />
         )}
         <ChatButton />
+        <ThemeToggle />
         <button
           type="button"
           className={styles.avatarButton}

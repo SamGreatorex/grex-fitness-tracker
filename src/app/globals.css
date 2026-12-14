@@ -1,7 +1,9 @@
-/* One fixed theme in the Fit4 The Future (f4tf.co.uk) brand — black,
-   white and charcoal with the logo's red "4" as the accent — rather than
-   following the system light/dark preference. */
-:root {
+/* Fit4 The Future (f4tf.co.uk) brand colours, in two themes chosen in
+   Settings (see lib/theme.js, which sets <html data-theme>): dark — black,
+   white and charcoal, the default — and a soft light grey. Both use the logo's red "4"
+   as the accent. Use these variables (not fixed colours) so both work. */
+:root,
+[data-theme="dark"] {
   --background: #000000;
   --foreground: #ffffff;
   --card-bg: #1a1a1a;
@@ -12,9 +14,36 @@
   /* Lighter red for small accent-coloured text: brand red is ~3.9:1 on the
      cards, below WCAG's 4.5:1 for body text; this is ~5.5:1 (6.6:1 on black). */
   --accent-text: #ff5252;
+  /* Status text (success / error / warning) — readable on --card-bg. */
+  --success-text: #4ade80;
+  --danger-text: #f87171;
+  --warn-text: #facc15;
+  /* The dropdown chevron, drawn in --foreground. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23ffffff' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
   --font-body: var(--font-spinnaker), Arial, Helvetica, sans-serif;
   --font-display: var(--font-anton), Impact, "Arial Narrow", sans-serif;
   color-scheme: dark;
+}
+
+[data-theme="light"] {
+  /* Soft, warm light greys rather than bright white: the page is shaded
+     slightly darker towards the bottom (see body below) and cards sit just
+     above it in an off-white, so nothing glares. Every text colour here is
+     at least 4.5:1 on both the page and the cards. */
+  --background: #e7e6e2;
+  --page-shade: linear-gradient(180deg, #ecebe7 0%, #e2e1dc 100%);
+  --foreground: #1a1a18;
+  --card-bg: #f6f5f1;
+  --border: rgba(40, 36, 30, 0.14);
+  --muted: #5a5955;
+  --accent: #db2727;
+  --accent-hover: #b71f1f;
+  --accent-text: #b81d1d;
+  --success-text: #147038;
+  --danger-text: #ad1a1a;
+  --warn-text: #8a5300;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%231a1a18' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  color-scheme: light;
 }
 
 html {
@@ -33,6 +62,8 @@ body {
   flex-direction: column;
   color: var(--foreground);
   background: var(--background);
+  background-image: var(--page-shade, none);
+  background-attachment: fixed;
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -99,7 +130,7 @@ select {
   border: 1px solid var(--border);
   border-radius: 10px;
   background-color: var(--card-bg);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23ffffff' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  background-image: var(--chevron);
   background-repeat: no-repeat;
   background-position: right 13px center;
   color: var(--foreground);
@@ -131,10 +162,10 @@ select optgroup {
 
 /* Chart color tokens (dataviz reference palette) — shared, unscoped, so
    every chart component (which may live in separate CSS Modules) inherits
-   the same values from one place. Fixed to the app's one dark theme, and
-   --series-1 uses the brand red instead of the reference palette's blue
-   so charts match the rest of the app. (Brand red #db2727 passes the
-   dataviz validator's chroma and 3:1 contrast checks on --surface-1.) */
+   the same values from one place. --series-1 uses the brand red instead of
+   the reference palette's blue so charts match the rest of the app. (Brand
+   red #db2727 passes the dataviz validator's chroma and 3:1 contrast checks
+   on both surfaces.) */
 .vizRoot {
   --surface-1: #1a1a1a;
   --text-primary: #ffffff;
@@ -145,6 +176,24 @@ select optgroup {
   --series-1: #db2727;
   --status-good: #0ca30c;
   --status-critical: #e66767;
+}
+
+[data-theme="light"] .vizRoot {
+  --surface-1: #f6f5f1;
+  --text-primary: #1a1a18;
+  --text-secondary: #4b4a46;
+  --text-muted: #63625d;
+  --gridline: #e2e0da;
+  --baseline: #c4c2bb;
+  --series-1: #db2727;
+  --status-good: #0a7d0a;
+  --status-critical: #c62828;
+}
+
+/* The logo (components/Logo.js): one image per theme. */
+[data-theme="light"] .themeLogoDark,
+:root:not([data-theme="light"]) .themeLogoLight {
+  display: none !important;
 }
 
 /* Visually hidden but still read by screen readers. */

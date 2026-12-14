@@ -93,7 +93,7 @@
 /* e.g. "Incline Bench Press is now in the programme". */
 .notice {
   font-size: 0.85rem;
-  color: #4ade80;
+  color: var(--success-text);
   background: rgba(74, 222, 128, 0.12);
   border-radius: 8px;
   padding: 8px 10px;

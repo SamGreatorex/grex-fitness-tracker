@@ -102,8 +102,8 @@
 }
 
 .currentBadge {
-  border: 1px solid #4ade80;
-  color: #4ade80;
+  border: 1px solid var(--success-text);
+  color: var(--success-text);
 }
 
 .price {
@@ -130,7 +130,7 @@
 .features li::before {
   content: "✓";
   margin-right: 0.45rem;
-  color: #4ade80;
+  color: var(--success-text);
   font-weight: 700;
 }
 

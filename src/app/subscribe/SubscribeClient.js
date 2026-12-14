@@ -23,6 +23,7 @@ import {
   isTrialPlan,
 } from "../../lib/billing";
 import styles from "./subscribe.module.css";
+import Logo from "../../components/Logo";
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -205,8 +206,7 @@ export default function SubscribeClient() {
         <AppHeader backHref={back.href} backLabel={back.label} />
       ) : (
         <header className={styles.bareHeader}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/f4tf-mark.png" alt="Fit4 The Future Online" width={680} height={474} className={styles.logo} />
+          <Logo className={styles.logo} />
           <button type="button" className={styles.signOut} onClick={signOut}>
             Sign out
           </button>

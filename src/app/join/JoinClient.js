@@ -7,6 +7,7 @@ import Avatar from "../../components/Avatar";
 import { api } from "../../lib/apiClient";
 import { PLANS, accessFor } from "../../lib/billing";
 import styles from "./join.module.css";
+import Logo from "../../components/Logo";
 
 // Where a PT's invite link lands: /join?pt=<ptUserId>&code=<code>. Shows who
 // invited them; signed out, they create an account (or sign in) with the
@@ -60,8 +61,7 @@ export default function JoinClient() {
   return (
     <main className={styles.page}>
       <div className={styles.card}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/f4tf-mark.png" alt="Fit4 The Future Online" width={680} height={474} className={styles.logo} />
+        <Logo className={styles.logo} />
 
         {loadError ? (
           <>

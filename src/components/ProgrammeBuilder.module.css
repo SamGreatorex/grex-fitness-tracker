@@ -299,7 +299,7 @@
   border: 1px solid rgba(220, 38, 38, 0.5);
   border-radius: 10px;
   background: transparent;
-  color: #f87171;
+  color: var(--danger-text);
   font-weight: 600;
   cursor: pointer;
   margin-right: auto;
@@ -385,7 +385,7 @@
 
 .notice {
   font-size: 0.85rem;
-  color: #16a34a;
+  color: var(--success-text);
   background: rgba(22, 163, 74, 0.1);
   border-radius: 8px;
   padding: 8px 10px;

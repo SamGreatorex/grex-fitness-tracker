@@ -174,7 +174,7 @@
 
 .success {
   font-size: 0.85rem;
-  color: #16a34a;
+  color: var(--success-text);
   background: rgba(22, 163, 74, 0.12);
   border-radius: 8px;
   padding: 8px 10px;

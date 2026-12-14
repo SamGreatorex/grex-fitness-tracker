@@ -159,7 +159,7 @@
 
 .status_completed {
   background: rgba(74, 222, 128, 0.15);
-  color: #4ade80;
+  color: var(--success-text);
 }
 
 .status_abandoned,

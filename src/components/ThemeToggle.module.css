@@ -1,0 +1,53 @@
+/* Same round button as the header's chat button (ChatButton.module.css). */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: inherit;
+  cursor: pointer;
+}
+
+.button:hover,
+.button:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  outline: none;
+}
+
+.icon {
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+/* A small turn when pressed — a hint of the sun/moon swapping. */
+.button:active .icon {
+  transform: rotate(-20deg) scale(0.92);
+}
+
+.moon {
+  display: none;
+}
+
+:global([data-theme="light"]) .sun {
+  display: none;
+}
+
+:global([data-theme="light"]) .moon {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon {
+    transition: none;
+  }
+
+  .button:active .icon {
+    transform: none;
+  }
+}

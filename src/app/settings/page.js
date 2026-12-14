@@ -7,6 +7,7 @@ import { useAuth } from "../../components/AuthProvider";
 import AppHeader from "../../components/AppHeader";
 import ProfileForm from "../../components/ProfileForm";
 import ChangePasswordForm from "../../components/ChangePasswordForm";
+import ThemeSwitch from "../../components/ThemeSwitch";
 import Link from "next/link";
 import { ROLE_LABELS, roleOf } from "../../lib/profile";
 import { PLANS, accessFor } from "../../lib/billing";
@@ -55,6 +56,12 @@ export default function SettingsPage() {
                 </div>
               )}
             </dl>
+
+            <h2 className={styles.sectionTitle}>Appearance</h2>
+            <div className={styles.card}>
+              <ThemeSwitch />
+              <p className={styles.hint}>Saved on this device. Match device follows your phone or computer&apos;s own setting.</p>
+            </div>
 
             <h2 className={styles.sectionTitle}>Profile</h2>
             <div className={styles.card}>

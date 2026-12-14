@@ -36,7 +36,7 @@
 
 .chipFilled {
   opacity: 1;
-  color: #4ade80;
+  color: var(--success-text);
   border-color: rgba(74, 222, 128, 0.4);
 }
 

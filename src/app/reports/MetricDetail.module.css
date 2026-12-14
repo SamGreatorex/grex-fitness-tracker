@@ -72,7 +72,7 @@
 
 /* Change colours: green/red where one direction is better, else plain. */
 .good {
-  color: #4ade80;
+  color: var(--success-text);
 }
 
 .bad {

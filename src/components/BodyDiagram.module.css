@@ -6,8 +6,9 @@
 }
 
 .body {
-  fill: #3a3a3a;
-  stroke: #3a3a3a;
+  /* A soft silhouette: a little of the text colour over the card. */
+  fill: color-mix(in srgb, var(--foreground) 16%, var(--card-bg));
+  stroke: color-mix(in srgb, var(--foreground) 16%, var(--card-bg));
   stroke-linecap: round;
 }
 
@@ -21,14 +22,14 @@
 }
 
 .line {
-  stroke: rgba(255, 255, 255, 0.35);
+  stroke: color-mix(in srgb, var(--foreground) 35%, transparent);
   stroke-width: 1.5;
   stroke-dasharray: 3 3;
   transition: stroke 0.15s;
 }
 
 .lineFilled {
-  stroke: rgba(255, 255, 255, 0.7);
+  stroke: color-mix(in srgb, var(--foreground) 70%, transparent);
   stroke-dasharray: none;
 }
 

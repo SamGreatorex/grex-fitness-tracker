@@ -5,6 +5,7 @@ import { getUserClaims } from "./verifyToken";
 import { ROLES, roleOf } from "./profile";
 import { refreshSubscription } from "./subscriptions";
 import { accessFor } from "./billing";
+import { siteBase } from "./invites";
 
 // Returns the caller's row from the users table, creating it (as a
 // user, seeded with the name/email they signed up with) on first call.
@@ -14,7 +15,7 @@ import { accessFor } from "./billing";
 export async function getRequestUser(request) {
   const claims = await getUserClaims(request);
   if (!claims) return null;
-  const user = await refreshSubscription(await getOrCreateUser(claims));
+  const user = await refreshSubscription(await getOrCreateUser(claims), Date.now(), { appBase: siteBase(request) });
   // Older rows may still say "basic"/"client" (see roleOf).
   return user && { ...user, role: roleOf(user) };
 }

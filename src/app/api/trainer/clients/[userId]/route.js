@@ -36,7 +36,7 @@ export const POST = withLogging("POST /api/trainer/clients/[userId]", async (req
     return NextResponse.json({ error: "This user isn't on the Pro plan, so they can't have a trainer." }, { status: 400 });
   }
   // Pro members don't take up a client place — only a live trainer plan is needed.
-  const notCoaching = requireCoachingPlan(trainer);
+  const notCoaching = requireCoachingPlan(trainer, { adding: true });
   if (notCoaching) return notCoaching;
 
   try {

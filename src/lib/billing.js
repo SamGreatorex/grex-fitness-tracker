@@ -162,7 +162,10 @@ export const PLANS = {
   // Only for in-person clients (see canUpgradeAsClient). Live while they're
   // with their PT; cancelling, or a failed renewal, puts them back on
   // in_person (see refreshSubscription). If their PT releases them they move
-  // to Basic for the rest of the paid month (see releaseClient).
+  // to Basic for the rest of the paid month (see releaseClient). If their
+  // PT's account is deactivated (unpaid) they keep it, without a trainer,
+  // until the paid month ends (subscription.trainerLeft) — then they choose
+  // Basic or Pro at the full price.
   [PLAN_KEYS.CLIENT_PRO]: {
     key: PLAN_KEYS.CLIENT_PRO,
     audience: AUDIENCES.CLIENT,
@@ -208,6 +211,16 @@ export function canUpgradeAsClient(user, now = Date.now()) {
 export function audienceFor(user) {
   return user?.role === ROLES.PT ? AUDIENCES.TRAINER : AUDIENCES.MEMBER;
 }
+
+// When a PT's plan ends unpaid (a failed renewal, a cancellation running
+// out, or a trial ending) while they have clients, their clients keep the
+// app — and the PT keeps full use, Trainer mode included, though they
+// can't add clients — for this many months. If the PT still hasn't paid by then, their
+// account is deactivated and every client released (see
+// enforceTrainerPayment in subscriptions.js). Stored on the PT's row:
+//   trainerGrace  { endedAt, endsAt, startedAt, warnedAt? }
+//   deactivatedAt — cleared (with trainerGrace) when they pay again
+export const TRAINER_GRACE_MONTHS = 1;
 
 // One-off top-up for Basic: 5 more programmes.
 export const PROGRAMME_PACK = { pricePence: 2000, programmes: 5, name: "5 extra programmes" };
@@ -281,17 +294,31 @@ export function accessFor(user, now = Date.now()) {
   const inPerson = isInPerson(plan.key);
   const endsAt = inPerson ? null : sub.status === SUBSCRIPTION_STATUS.TRIALING ? sub.trialEndsAt : sub.currentPeriodEnd;
   // An in-person client's plan has no end date: it lasts while their PT has them.
-  const live = inPerson
+  const paid = inPerson
     ? sub.status === SUBSCRIPTION_STATUS.ACTIVE && !!user.ptUserId
     : (sub.status === SUBSCRIPTION_STATUS.TRIALING || sub.status === SUBSCRIPTION_STATUS.ACTIVE) &&
       !!endsAt &&
       new Date(endsAt).getTime() > now &&
-      // The client upgrade only counts while they're with their PT.
-      (!isClientPro(plan.key) || !!user.ptUserId);
+      // The client upgrade only counts while they're with their PT — or, if
+      // their PT's account was deactivated, for the rest of the paid month.
+      (!isClientPro(plan.key) || !!user.ptUserId || !!sub.trainerLeft);
   const extra = plan.key === PLAN_KEYS.BASIC ? user.extraProgrammeSlots ?? 0 : 0;
   const coaching = plan.audience === AUDIENCES.TRAINER;
+  // A PT whose plan ended unpaid keeps full use (Trainer mode included) for
+  // the grace month — see TRAINER_GRACE_MONTHS.
+  const inGrace =
+    !paid &&
+    coaching &&
+    user.role === ROLES.PT &&
+    !!user.trainerGrace &&
+    !user.deactivatedAt &&
+    new Date(user.trainerGrace.endsAt).getTime() > now;
+  const live = paid || inGrace;
   const pending = PLANS[sub.pendingPlan];
   const clientLimit = coaching ? Math.min(plan.clientLimit, pending?.clientLimit ?? Infinity) : 0;
+  // A client plan's trainer features are for their own PT only — no other
+  // PT can take them on while they finish an upgrade without one.
+  const trainer = plan.trainer && (plan.audience !== AUDIENCES.CLIENT || !!user.ptUserId);
   return {
     staff: false,
     hasAccess: live,
@@ -299,11 +326,15 @@ export function accessFor(user, now = Date.now()) {
     plan: plan.key,
     status: sub.status,
     programmeLimit: plan.programmeLimit == null ? null : plan.programmeLimit + extra,
-    canUseTrainer: live && plan.trainer,
-    canChat: live && plan.trainer && plan.chat === true,
+    canUseTrainer: live && trainer,
+    canChat: live && trainer && plan.chat === true,
     canBuyPack: live && plan.key === PLAN_KEYS.BASIC,
     canCoach: live && coaching && user.role === ROLES.PT,
     clientLimit,
+    // In the grace month: `paid` false, and when it ends.
+    paid,
+    inGrace,
+    graceEndsAt: inGrace ? user.trainerGrace.endsAt : null,
     endsAt: endsAt ?? null,
     trialDaysLeft:
       sub.status === SUBSCRIPTION_STATUS.TRIALING && endsAt ? Math.max(0, Math.ceil((new Date(endsAt).getTime() - now) / DAY_MS)) : null,

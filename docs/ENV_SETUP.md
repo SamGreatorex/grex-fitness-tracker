@@ -241,6 +241,33 @@ Rules:
   they've paid for (renewing at the same price), only the programmes the PT
   built become read-only, and they're emailed. The subscription records
   `fromClientPro` ({ ptUserId, releasedAt }).
+- **A PT who doesn't pay:** when a PT's plan ends unpaid (a failed renewal,
+  a cancellation running out, or the trainer trial ending) and anyone is
+  linked to them, they get one month's grace (`TRAINER_GRACE_MONTHS`) from
+  when it ended. If they only make a request after that month has already
+  passed, the month starts then. The PT's users row records `trainerGrace`
+  ({ endedAt, endsAt, startedAt, warnedAt }), and the PT is emailed a
+  warning.
+  - **During the grace month:** the PT and their clients carry on as normal
+    (`accessFor` returns `inGrace` and `graceEndsAt`, with `paid` false),
+    Trainer mode included, but the PT can't invite or take on clients until
+    they pay. A red banner on the home and Trainer pages, and notices on the
+    subscribe and billing pages, show the deadline.
+  - **If they haven't paid by the end:** their row gets `deactivatedAt`,
+    pending invites are cancelled, every client is released (as above, with
+    `reason: "trainer_deactivated"`), and the PT is emailed. In-person
+    clients move to a free trial. Upgraded clients keep `client_pro`,
+    without a trainer, until the month they've paid for ends.
+    `subscription.trainerLeft` is set and the plan is set to cancel, so it
+    won't renew and can't be resumed. After that they must choose Basic or
+    Pro at the full price.
+  - **Paying again:** clears `trainerGrace` and `deactivatedAt`. Released
+    clients have to be invited or taken on again.
+  - **When the checks run:** every day in the daily billing job (see
+    Plans & billing), and also on the PT's own requests and on every
+    request from anyone linked to them (see `enforceTrainerPayment` and
+    `followTrainer` in `src/lib/subscriptions.js`). So the warning email
+    and the deadline don't depend on the PT signing in.
 
 **Invite emails** are sent through SES from `EMAIL_FROM` (default
 `Fit4 The Future <no-reply@f4tfonline.co.uk>`), and only when `APP_URL` is
@@ -328,11 +355,83 @@ the other columns are rough monthly costs per PT, for reference):
   choose one on their next visit.
 
 The subscription lives on the user's row (`subscription`, `trialUsedAt`,
-`extraProgrammeSlots`, `payments`). There's no scheduler: it's rolled
-forward whenever the user next makes a request — trials end, paid months
-renew (charging the saved card) or end if cancelled, a failed renewal
-blocks access until the card is updated, and leaving Pro removes their
-trainer. Plans and prices: `src/lib/billing.js`.
+`extraProgrammeSlots`, `payments`). It's rolled forward whenever the user
+next makes a request, and by the daily billing job (below) for people who
+don't sign in. Trials end, paid months renew (charging the saved card) or
+end if cancelled, a failed renewal blocks access until the card is updated,
+and leaving Pro removes their trainer. Anyone whose plan runs out is
+emailed once (see the plan-expired email below). Plans and prices: `src/lib/billing.js`.
+
+### Daily billing job
+
+A scheduled Lambda (in `aws/template.yml`) calls `POST /api/cron/billing`
+every day at 07:00 UTC with the header `x-cron-secret`. The route
+(`src/lib/billingJob.js`) picks up everyone with something due:
+
+- a trial or paid month that has run out;
+- a PT in their grace month;
+- a PT whose plan has lapsed.
+
+It then runs them through the same code as a request. So renewals are
+charged, plan-expired emails go out, and PTs who haven't paid are warned
+and, a month later, deactivated, all without anyone signing in.
+
+**Plan-expired email.** Everyone whose plan runs out gets exactly one email
+about it, whatever the reason, with the plans to choose from:
+
+- **Trial over:** "Your … free trial has ended" (or the trainer trial
+  version).
+- **Renewal declined:** "Your … plan has expired", with a link to update
+  their card.
+- **Anything else:** a cancelled plan running out, an upgrade ending after
+  their trainer's account closed, or an in-person client left without a
+  trainer. They get "Your … plan has expired".
+
+This includes plans that ran out before the email existed: the job picks
+up anyone expired who hasn't had it yet. The email is recorded on the
+subscription (`subscription.expiryEmailedAt`), so it goes once per plan. A
+later plan that runs out gets its own email. A failed send sets
+`expiryEmailFailedAt`, and the next daily run retries it.
+
+Exceptions:
+
+- PTs in their grace month or deactivated get those emails instead.
+- An upgraded client whose payment fails keeps the app, so they get "Your
+  Pro with your trainer payment didn't go through" instead. Each email
+goes once, whether the job or a request gets there first. A failed PT
+warning email is retried on the next run.
+
+To turn it on, for each environment:
+
+1. Make a secret of at least 32 characters, e.g. `openssl rand -hex 32`.
+2. In Amplify (App settings → Environment variables), set `CRON_SECRET` to
+   it, alongside `APP_URL`, and redeploy. `amplify.yml` passes it to the
+   server. Without `CRON_SECRET` the route returns 404.
+3. Deploy the stack with the app's address and the same secret:
+   ```
+   BILLING_JOB_URL=https://f4tfonline.co.uk BILLING_JOB_SECRET=<secret> ./aws/deploy.sh prod
+   ```
+   This creates `<app>-billing-job` (a Lambda and an EventBridge rule).
+   Later deploys keep these values unless you pass them again.
+4. Check it: in the Lambda console, run `<app>-billing-job` with a test
+   event. Its log shows the job's summary, e.g.
+   `{"checked":3,"updated":1,"failed":0,"finished":true}`.
+
+**Logs.** The Lambda's CloudWatch log group (`/aws/lambda/<app>-billing-job`)
+has one line per user the job looked at, then the totals:
+
+```
+USER pt@example.com e6d2… [pt, pt_starter]: payment failed (£10.00: Your card was declined.) — Starter plan — monthly renewal; now past due (pt_starter); trainer plan not paid since 2026-12-14 — grace month started, clients released 2027-01-14 unless paid (3 linked); emailed: grace warning (clients will be released)
+SUMMARY {"checked":2,"updated":1,"failed":0,"finished":true}
+```
+
+Search the log group for an email address or userId to see what happened
+to someone. A failed email shows as `email FAILED: … (error)`. The same
+lines are in the app's own logs as "Billing job user". The `curl` response
+includes them too, as `users`.
+
+The run stops after about 25 seconds (`finished: false`). Anyone left over
+is picked up the next day, or when they next use the app.
 
 **Payments are simulated** — `src/lib/payments.js` is the one place money
 is taken; replace it with Stripe (and add webhooks for renewals). The card

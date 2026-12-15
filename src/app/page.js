@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useAuth } from "../components/AuthProvider";
 import { api } from "../lib/apiClient";
 import AppHeader from "../components/AppHeader";
+import TrainerGraceBanner from "../components/TrainerGraceBanner";
 import ProgramCard from "../components/ProgramCard";
 import TrainerCard from "../components/TrainerCard";
 import { PLANS, PLAN_KEYS, PROGRAMME_PACK, accessFor, formatPrice, isInPerson, isOwnBuild } from "../lib/billing";
@@ -131,6 +132,8 @@ export default function Home() {
       <main className={styles.main}>
         <h1 className={styles.title}>Your programs</h1>
         <p className={styles.subtitle}>Pick a program to start or continue.</p>
+
+        <TrainerGraceBanner />
 
         {access.hasAccess && access.trialDaysLeft != null && (
           <Link href="/subscribe?next=/" className={styles.trialBanner}>

@@ -8,6 +8,7 @@ import {
   SUBSCRIPTION_STATUS,
   TRIAL_DAYS,
   TRIAL_PLAN,
+  TRAINER_GRACE_MONTHS,
   accessFor,
   audienceFor,
   formatPrice,
@@ -19,10 +20,15 @@ import {
   isTrainerClientPlan,
   isOwnBuild,
   isTrainerPlan,
+  isTrialPlan,
 } from "./billing";
 import { chargeCard, cleanPaymentMethod } from "./payments";
 import { ROLES } from "./profile";
-import { countClientsOf } from "./trainerClients";
+import { countClientsOf, countLinkedClientsOf } from "./trainerClients";
+import { appUrl } from "./invites";
+import { releaseClientsOf } from "./deleteUser";
+import { emailReleasedClient, releaseClient } from "./releaseClient";
+import { sendPaymentFailedEmail, sendPlanEndedEmail, sendTrainerDeactivatedEmail, sendTrainerGraceWarningEmail, sendTrialEndedEmail } from "./email";
 
 // Subscriptions live on the user's row in the users table:
 //   subscription: { plan, status, startedAt, trialEndsAt?, currentPeriodStart?,
@@ -119,13 +125,55 @@ function shouldReleaseTrainer(user) {
   return !!user.ptUserId && !!user.subscription && !accessFor(user).canUseTrainer;
 }
 
-// Rolls the subscription forward to now: ends a finished trial; at the end
-// of a paid month either renews it (charging the saved card — and switching
-// to a scheduled downgrade first) or ends it if it was cancelled; a failed
-// renewal leaves it past due (no access until the card is updated).
+// Rolls the subscription forward to now (see rollForward), then:
+//   - for a PT, enforces payment: a plan that's ended unpaid while they have
+//     clients starts a month's grace (with a warning email), and once that
+//     runs out deactivates them and releases every client
+//     (enforceTrainerPayment);
+//   - for anyone with a PT, checks their PT the same way, so the month runs
+//     out on time even if the PT never signs in again (followTrainer).
+// `appBase`: the site's address for links in any emails this sends.
 // Returns the (possibly updated) user row.
-export async function refreshSubscription(user, now = Date.now()) {
-  if (!user || isBillingExempt(user) || !user.subscription) return user;
+// `events`: an array to push a line onto for everything that happens (the
+// daily billing job logs them).
+export async function refreshSubscription(user, now = Date.now(), { appBase = appUrl(), checkTrainer = true, events = null } = {}) {
+  if (!user || isBillingExempt(user)) return user;
+  user = await rollForward(user, now, appBase, events);
+  if (user?.role === ROLES.PT) user = await enforceTrainerPayment(user, now, appBase, events);
+  if (checkTrainer && user?.ptUserId) user = await followTrainer(user, now, appBase);
+  user = await notifyPlanExpired(user, now, appBase, events, { retryFailed: !checkTrainer });
+  return user;
+}
+
+const note = (events, line) => events?.push(line);
+const dateOf = (iso) => (iso ? iso.slice(0, 10) : "?");
+
+// What a rollForward write did, in words, for the job's log.
+function describeRoll(before, after, payments, releaseTrainer) {
+  const lines = [];
+  if (before.status === SUBSCRIPTION_STATUS.TRIALING && after.status === SUBSCRIPTION_STATUS.EXPIRED) {
+    lines.push(`trial ended ${dateOf(after.endedAt)} (${before.plan})`);
+  }
+  if (before.pendingPlan && after.plan === before.pendingPlan) lines.push(`moved from ${before.plan} to ${after.plan}`);
+  for (const p of payments) {
+    lines.push(p.status === "succeeded" ? `charged ${formatPrice(p.amountPence)} — ${p.description}` : `payment failed (${formatPrice(p.amountPence)}: ${p.failureMessage ?? "declined"}) — ${p.description}`);
+  }
+  if (isClientPro(before.plan) && isInPerson(after.plan)) lines.push("upgrade ended — back on free in-person");
+  else if (before.status === SUBSCRIPTION_STATUS.ACTIVE && after.status === SUBSCRIPTION_STATUS.EXPIRED) {
+    lines.push(`cancelled plan ended ${dateOf(after.endedAt)} (${after.plan})`);
+  }
+  if (after.status === SUBSCRIPTION_STATUS.PAST_DUE) lines.push(`now past due (${after.plan})`);
+  if (after.status === SUBSCRIPTION_STATUS.ACTIVE && !isInPerson(after.plan)) lines.push(`paid until ${dateOf(after.currentPeriodEnd)}`);
+  if (releaseTrainer) lines.push("trainer link removed (plan no longer includes a trainer)");
+  return lines;
+}
+
+// Ends a finished trial; at the end of a paid month either renews it
+// (charging the saved card — and switching to a scheduled downgrade first)
+// or ends it if it was cancelled; a failed renewal leaves it past due (no
+// access until the card is updated).
+async function rollForward(user, now, appBase, events) {
+  if (!user.subscription) return user;
   // An in-person client's plan never renews or ends by date — it lasts
   // while their PT has them (accessFor).
   if (isInPerson(user.subscription.plan)) return user;
@@ -185,10 +233,249 @@ export async function refreshSubscription(user, now = Date.now()) {
     if (!changed && !releaseTrainer) return user;
 
     const saved = await saveBilling(user, { subscription: sub, payments, releaseTrainer });
-    if (saved) return saved;
+    if (saved) {
+      for (const line of describeRoll(user.subscription, sub, payments, releaseTrainer)) note(events, line);
+      // Only the write that recorded the failed charge sends this, so it goes once.
+      // An upgraded client whose payment failed keeps the app (back on free
+      // in-person), so they're told here; everyone who loses access gets the
+      // one plan-expired email instead (notifyPlanExpired).
+      if (payments.some((p) => p.status !== "succeeded") && isInPerson(sub.plan)) await emailPaymentFailed(saved, sub, appBase, events);
+      return saved;
+    }
     user = await reload(user.userId); // someone else updated it first — start again from theirs
   }
   return user;
+}
+
+// When a PT's plan ended: the trial's or paid month's end (a failed renewal
+// is past due from the end of the month it didn't renew).
+function planEndedAt(sub, nowIso) {
+  return sub?.endedAt ?? sub?.currentPeriodEnd ?? sub?.trialEndsAt ?? nowIso;
+}
+
+// A PT without a live plan gets TRAINER_GRACE_MONTHS from when it ended to
+// pay before their clients are released. Meanwhile they and their clients
+// carry on as normal (accessFor), except the PT can't add clients. A PT with nobody linked to them is left alone. If
+// they only find out after the month's already gone (no one signed in since
+// it ended), the month starts now, so the warning always comes first.
+async function enforceTrainerPayment(pt, now, appBase, events = null) {
+  const nowIso = new Date(now).toISOString();
+
+  // Paid (again): clear any grace or deactivation.
+  if (accessFor(pt, now).paid) {
+    if (!pt.trainerGrace && !pt.deactivatedAt) return pt;
+    note(events, pt.deactivatedAt ? "paid — reactivated" : "paid — grace month cleared");
+    return (await updateUser(pt.userId, "REMOVE trainerGrace, deactivatedAt", "attribute_exists(userId)")) ?? pt;
+  }
+  if (pt.deactivatedAt) return pt;
+
+  if (!pt.trainerGrace) {
+    const clientCount = await countLinkedClientsOf(pt.userId);
+    if (clientCount === 0) {
+      note(events, "trainer plan not paid — no clients, so no grace month");
+      return pt;
+    }
+    const endedAt = planEndedAt(pt.subscription, nowIso);
+    let endsAt = addMonths(endedAt, TRAINER_GRACE_MONTHS);
+    if (new Date(endsAt).getTime() <= now) endsAt = addMonths(nowIso, TRAINER_GRACE_MONTHS);
+    const grace = { endedAt, endsAt, startedAt: nowIso };
+    const saved = await updateUser(pt.userId, "SET trainerGrace = :grace", "attribute_not_exists(trainerGrace) AND attribute_not_exists(deactivatedAt)", {
+      ":grace": grace,
+    });
+    if (!saved) return (await reload(pt.userId)) ?? pt; // another request got there first (and warned them)
+    note(events, `trainer plan not paid since ${dateOf(endedAt)} — grace month started, clients released ${dateOf(endsAt)} unless paid (${clientCount} linked)`);
+    return warnTrainer(saved, now, appBase, clientCount, events);
+  }
+
+  // Still in the month: make sure they've been warned (a failed email is
+  // retried on the next check — the daily billing job, or a request).
+  if (new Date(pt.trainerGrace.endsAt).getTime() > now) {
+    if (pt.trainerGrace.warnedAt) {
+      note(events, `in grace month — clients released ${dateOf(pt.trainerGrace.endsAt)} unless paid (already warned)`);
+      return pt;
+    }
+    return warnTrainer(pt, now, appBase, undefined, events);
+  }
+
+  // The month's up and they still haven't paid: deactivate, cancel their
+  // pending invites, and release everyone. Only one request does this.
+  const deactivated = await updateUser(
+    pt.userId,
+    "SET deactivatedAt = :now, updatedAt = :now REMOVE clientInvites",
+    "attribute_exists(trainerGrace) AND attribute_not_exists(deactivatedAt)",
+    { ":now": nowIso }
+  );
+  if (!deactivated) return (await reload(pt.userId)) ?? pt;
+  const releasedCount = await releaseClientsOf(deactivated, { appBase, trainerClosed: true, events });
+  note(events, `deactivated for non-payment — ${releasedCount} client(s) released, pending invites cancelled`);
+  if (pt.email) {
+    try {
+      await sendTrainerDeactivatedEmail({ to: pt.email, trainerName: pt.name?.trim(), releasedCount, appBase });
+      note(events, "emailed: account deactivated");
+    } catch (err) {
+      console.error("Trainer deactivated email failed", { userId: pt.userId, error: err.name, message: err.message });
+      note(events, `email FAILED: account deactivated (${err.name}: ${err.message})`);
+    }
+  }
+  console.info("Trainer deactivated for non-payment", { userId: pt.userId, releasedCount });
+  return deactivated;
+}
+
+// Emails a PT in their grace month the warning, once: warnedAt is claimed
+// first (so two checks at once can't both send it) and given back if the
+// email fails, so the next check tries again.
+async function warnTrainer(pt, now, appBase, clientCount, events = null) {
+  if (!pt.email) {
+    note(events, "no email address — warning not sent");
+    return pt;
+  }
+  const claimed = await updateUser(
+    pt.userId,
+    "SET trainerGrace.warnedAt = :now",
+    "attribute_exists(trainerGrace) AND attribute_not_exists(trainerGrace.warnedAt)",
+    { ":now": new Date(now).toISOString() }
+  );
+  if (!claimed) return (await reload(pt.userId)) ?? pt;
+  try {
+    const { endedAt, endsAt } = claimed.trainerGrace;
+    await sendTrainerGraceWarningEmail({
+      to: pt.email,
+      trainerName: pt.name?.trim(),
+      endedAt,
+      graceEndsAt: endsAt,
+      clientCount: clientCount ?? (await countLinkedClientsOf(pt.userId)),
+      appBase,
+    });
+    note(events, "emailed: grace warning (clients will be released)");
+    return claimed;
+  } catch (err) {
+    console.error("Trainer payment warning email failed", { userId: pt.userId, error: err.name, message: err.message });
+    note(events, `email FAILED: grace warning (${err.name}: ${err.message}) — retried next run`);
+    return (await updateUser(pt.userId, "REMOVE trainerGrace.warnedAt", "attribute_exists(trainerGrace)")) ?? claimed;
+  }
+}
+
+// Tells an upgraded in-person client their payment failed and they're back
+// on the free in-person plan (see rollForward).
+async function emailPaymentFailed(user, sub, appBase, events = null) {
+  if (!user.email) return note(events, "no email address — payment-failed email not sent");
+  try {
+    await sendPaymentFailedEmail({ to: user.email, name: user.name?.trim(), planName: PLANS[PLAN_KEYS.CLIENT_PRO].name, backToInPerson: true, appBase });
+    note(events, "emailed: upgrade payment failed (back on in-person)");
+  } catch (err) {
+    console.error("Payment failed email failed", { userId: user.userId, error: err.name, message: err.message });
+    note(events, `email FAILED: upgrade payment failed (${err.name}: ${err.message})`);
+  }
+}
+
+// Whether `user`'s plan has run out — they've lost access and need to pay
+// (or choose a paid plan) to carry on.
+function hasExpiredPlan(user, now) {
+  const sub = user.subscription;
+  if (!sub || accessFor(user, now).hasAccess) return false;
+  return (
+    sub.status === SUBSCRIPTION_STATUS.EXPIRED ||
+    sub.status === SUBSCRIPTION_STATUS.PAST_DUE ||
+    (isInPerson(sub.plan) && !user.ptUserId) // an in-person client left without a PT
+  );
+}
+
+// Everyone whose plan runs out gets one email about it, whenever and however
+// it happened (trial over, cancelled plan ended, renewal declined) — also
+// people whose plan ran out before this email existed, via the daily job.
+// It's recorded on the subscription (expiryEmailedAt), so it goes once per
+// plan: a new plan is a new subscription, and its expiry is emailed again.
+// PTs in their grace month or deactivated have their own emails instead.
+// A failed send sets expiryEmailFailedAt and is retried by the daily job
+// (`retryFailed`), not on every request.
+async function notifyPlanExpired(user, now, appBase, events, { retryFailed = false } = {}) {
+  const sub = user?.subscription;
+  if (!sub || sub.expiryEmailedAt || !hasExpiredPlan(user, now)) return user;
+  if (sub.expiryEmailFailedAt && !retryFailed) return user;
+  if (user.role === ROLES.PT && (user.trainerGrace || user.deactivatedAt)) return user;
+  if (!user.email) {
+    note(events, "plan expired — no email address, not emailed");
+    return user;
+  }
+  const nowIso = new Date(now).toISOString();
+  const claimed = await updateUser(
+    user.userId,
+    "SET #sub.expiryEmailedAt = :now, billingVersion = if_not_exists(billingVersion, :zero) + :one REMOVE #sub.expiryEmailFailedAt",
+    "attribute_not_exists(#sub.expiryEmailedAt) AND #sub.#status = :status AND #sub.#plan = :plan",
+    { ":now": nowIso, ":zero": 0, ":one": 1, ":status": sub.status, ":plan": sub.plan },
+    { "#sub": "subscription", "#status": "status", "#plan": "plan" }
+  );
+  if (!claimed) return (await reload(user.userId)) ?? user; // changed meanwhile, or another check is sending it
+
+  const trainer = isTrainerPlan(sub.plan);
+  const name = user.name?.trim();
+  const planName = PLANS[sub.plan]?.name;
+  let kind;
+  try {
+    if (sub.status === SUBSCRIPTION_STATUS.PAST_DUE) {
+      kind = "renewal declined";
+      await sendPaymentFailedEmail({ to: user.email, name, planName, backToInPerson: false, trainer, appBase });
+    } else if (isTrialPlan(sub.plan)) {
+      kind = "trial ended";
+      await sendTrialEndedEmail({ to: user.email, name, trainer, endedAt: sub.endedAt ?? sub.trialEndsAt, appBase });
+    } else {
+      kind = "plan ended";
+      await sendPlanEndedEmail({ to: user.email, name, planName, trainer, endedAt: sub.endedAt ?? sub.currentPeriodEnd, appBase });
+    }
+    note(events, `emailed: plan expired (${kind})`);
+    return claimed;
+  } catch (err) {
+    console.error("Plan expired email failed", { userId: user.userId, error: err.name, message: err.message });
+    note(events, `email FAILED: plan expired (${kind}) (${err.name}: ${err.message}) — retried next run`);
+    return (
+      (await updateUser(
+        user.userId,
+        "SET #sub.expiryEmailFailedAt = :now REMOVE #sub.expiryEmailedAt",
+        "attribute_exists(#sub.expiryEmailedAt)",
+        { ":now": nowIso },
+        { "#sub": "subscription" }
+      )) ?? claimed
+    );
+  }
+}
+
+// Checks the caller's PT (see enforceTrainerPayment). If the PT has been
+// deactivated, the caller is released — normally that's already happened
+// with the rest of the PT's clients, but this catches anyone it missed.
+async function followTrainer(user, now, appBase) {
+  const stored = await reload(user.ptUserId);
+  if (!stored || stored.role !== ROLES.PT) return user;
+  const pt = await refreshSubscription(stored, now, { appBase, checkTrainer: false });
+  if (!pt?.deactivatedAt) return user;
+  const fresh = await reload(user.userId);
+  if (fresh?.ptUserId !== pt.userId) return fresh ?? user;
+  const result = await releaseClient(fresh, pt.userId, now, { trainerClosed: true });
+  if (result.toTrial || result.toBasic || result.keepsUpgrade) {
+    await emailReleasedClient(result.user, { trainerName: pt.name?.trim(), appBase });
+  }
+  return result.user ?? (await reload(user.userId)) ?? user;
+}
+
+// A conditional update to a users row; the row after, or null if the
+// condition failed.
+async function updateUser(userId, expression, condition, values, names) {
+  try {
+    const { Attributes } = await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.users,
+        Key: { userId },
+        UpdateExpression: expression,
+        ConditionExpression: condition,
+        ...(values && { ExpressionAttributeValues: values }),
+        ...(names && { ExpressionAttributeNames: names }),
+        ReturnValues: "ALL_NEW",
+      })
+    );
+    return Attributes;
+  } catch (err) {
+    if (err.name === "ConditionalCheckFailedException") return null;
+    throw err;
+  }
 }
 
 // For routes that need an active plan (or a staff role). Returns a 402
@@ -230,7 +517,12 @@ export async function applyBillingAction(user, action, body = {}, now = Date.now
   if (isBillingExempt(user)) return fail(400, "Admin accounts don't need a plan.");
 
   // Choosing a trainer plan is checked against how many clients they have.
-  const clientCount = action === "subscribe" && isTrainerPlan(body.plan) && user.role === ROLES.PT ? await countClientsOf(user.userId) : 0;
+  const clientCount =
+    action === "subscribe" && isTrainerPlan(body.plan) && user.role === ROLES.PT
+      ? await countClientsOf(user.userId)
+      : action === "cancel" && user.role === ROLES.PT
+        ? await countLinkedClientsOf(user.userId)
+        : 0;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const result = planAction(user, action, body, now, clientCount);
@@ -240,7 +532,8 @@ export async function applyBillingAction(user, action, body = {}, now = Date.now
       return { status: result.status, error: result.error };
     }
     const saved = await saveBilling(user, result.changes);
-    if (saved) return { user: saved, message: result.message };
+    // A PT who's just paid is out of any grace (or deactivation) straight away.
+    if (saved) return { user: saved.role === ROLES.PT ? await enforceTrainerPayment(saved, now, appUrl()) : saved, message: result.message };
     user = await refreshSubscription(await reload(user.userId), now);
   }
   return fail(409, "Your account was just updated — please try again.");
@@ -313,6 +606,9 @@ function planAction(user, action, body, now, clientCount = 0) {
       if (withTheirPt && !isClientPro(target)) {
         return fail(400, `You're your trainer's in-person client — upgrade to ${PLANS[PLAN_KEYS.CLIENT_PRO].name} instead.`);
       }
+      if (isClientPro(target) && sub?.trainerLeft) {
+        return fail(400, `Your trainer's account has closed, so ${plan.name} ends with this month. Choose Basic or Pro instead.`);
+      }
       if (isClientPro(target) && !canUpgradeAsClient(user, now) && !(isClientPro(sub?.plan) && live)) {
         return fail(400, `${plan.name} is only for in-person clients of a trainer.`);
       }
@@ -367,6 +663,14 @@ function planAction(user, action, body, now, clientCount = 0) {
           message: `Cancelled — you keep ${PLANS[sub.plan].name} until ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")}, then go back to being a free in-person client.`,
         };
       }
+      if (isTrainerPlan(sub.plan) && clientCount > 0) {
+        return {
+          changes: { subscription: { ...sub, cancelAtPeriodEnd: true } },
+          message:
+            `Cancelled — you keep access until ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")}. ` +
+            `Your clients keep the app for a month after that; if you haven't chosen a plan by then, your account is deactivated and they're released.`,
+        };
+      }
       return {
         changes: { subscription: { ...sub, cancelAtPeriodEnd: true } },
         message: `Cancelled — you keep access until ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")}.`,
@@ -375,6 +679,7 @@ function planAction(user, action, body, now, clientCount = 0) {
 
     case "resume": {
       if (!live || sub.status !== SUBSCRIPTION_STATUS.ACTIVE || isInPerson(sub.plan)) return fail(400, "There's nothing to resume.");
+      if (sub.trainerLeft) return fail(400, "Your trainer's account has closed, so this plan can't renew. Choose Basic or Pro instead.");
       delete sub.pendingPlan;
       return { changes: { subscription: { ...sub, cancelAtPeriodEnd: false } }, message: "Your plan will carry on renewing." };
     }

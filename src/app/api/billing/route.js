@@ -22,6 +22,16 @@ async function summary(user) {
     // PTs: { limit, used } clients.
     clients: user.role === ROLES.PT ? await clientAllowance(user) : null,
     subscription: user.subscription ?? null,
+    // PTs whose plan ended unpaid: { endedAt, graceEndsAt, deactivatedAt }
+    // (see enforceTrainerPayment), otherwise null.
+    trainerStanding:
+      user.role === ROLES.PT && (user.trainerGrace || user.deactivatedAt)
+        ? {
+            endedAt: user.trainerGrace?.endedAt ?? null,
+            graceEndsAt: user.deactivatedAt ? null : user.trainerGrace?.endsAt ?? null,
+            deactivatedAt: user.deactivatedAt ?? null,
+          }
+        : null,
     trialUsed: !!user.trialUsedAt,
     programmes: programmeAllowance(user, programs),
     extraProgrammeSlots: user.extraProgrammeSlots ?? 0,

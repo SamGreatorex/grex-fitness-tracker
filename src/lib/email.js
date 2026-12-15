@@ -1,5 +1,5 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { PLANS, PLAN_KEYS, PROGRAMME_PACK, TRIAL_DAYS, formatPrice } from "./billing";
+import { AUDIENCES, PLANS, PLAN_KEYS, PLAN_ORDER, PROGRAMME_PACK, TRIAL_DAYS, formatPrice } from "./billing";
 
 // Emails the app sends itself (sign-up and password codes are Cognito's).
 // Sent through Amazon SES in eu-west-2 from EMAIL_FROM, default
@@ -49,7 +49,9 @@ const longDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "nume
 // a free trial: what they keep, what the trial gives them, and what Basic
 // and Pro add. Prices and features come from PLANS, so they stay in step.
 // `appBase`: the site's address for the "Choose a plan" link (null → none).
-export async function sendReleasedToTrialEmail({ to, clientName, trainerName, trialEndsAt, appBase }) {
+// `trainerClosed`: released because their trainer's account was
+// deactivated (unpaid) rather than by the trainer.
+export async function sendReleasedToTrialEmail({ to, clientName, trainerName, trialEndsAt, appBase, trainerClosed = false }) {
   const trainer = trainerName || "Your personal trainer";
   const hello = clientName ? `Hi ${clientName},` : "Hi,";
   const until = trialEndsAt ? longDate(trialEndsAt) : null;
@@ -58,7 +60,9 @@ export async function sendReleasedToTrialEmail({ to, clientName, trainerName, tr
   const link = appBase ? new URL("/subscribe", appBase).toString() : null;
   const subject = "You're now on a free trial of Fit4 The Future Online";
 
-  const intro = `${trainer} has ended your in-person training, so you're no longer linked to them on Fit4 The Future Online. Your account is still open, and we've started a free ${TRIAL_DAYS}-day trial for you — no card needed.`;
+  const intro = trainerClosed
+    ? `${trainer}'s trainer account on Fit4 The Future Online has closed, so they no longer cover your plan and you're no longer linked to them in the app. Your account is still open, and we've started a free ${TRIAL_DAYS}-day trial for you — no card needed.`
+    : `${trainer} has ended your in-person training, so you're no longer linked to them on Fit4 The Future Online. Your account is still open, and we've started a free ${TRIAL_DAYS}-day trial for you — no card needed.`;
   const keep = [
     "All the workouts you've logged and your progress are still in the app for you to look back on.",
     "Your programmes are now read only, so you can still see them and what you logged.",
@@ -141,6 +145,168 @@ ${link ? `<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:1
 <p style="color:#666">Thanks for training with us.</p>`;
 
   await send({ to, subject, text, html });
+}
+
+const button = (href, label) =>
+  `<p><a href="${escapeHtml(href)}" style="display:inline-block;padding:10px 18px;background:#db2727;color:#fff;border-radius:999px;text-decoration:none;font-weight:600">${escapeHtml(label)}</a></p>`;
+
+// A plain email: greeting, intro paragraph, bullet points, optional button.
+async function sendSimple({ to, clientName, subject, intro, points, link, linkLabel }) {
+  const hello = clientName ? `Hi ${clientName},` : "Hi,";
+  const text = [hello, "", intro, "", ...points.map((p) => `- ${p}`), "", ...(link ? [`${linkLabel}: ${link}`, ""] : []), "Thanks for training with us."].join("\n");
+  const html = `<p>${escapeHtml(hello)}</p>
+<p>${escapeHtml(intro)}</p>
+<ul style="margin:0 0 16px;padding-left:20px">${points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>
+${link ? button(link, linkLabel) : ""}
+<p style="color:#666">Thanks for training with us.</p>`;
+  await send({ to, subject, text, html });
+}
+
+// Tells an upgraded in-person client that their trainer's account has
+// closed: they keep Pro with your trainer (without a trainer) until `endsAt`,
+// then need to choose Basic or Pro at the full price to carry on.
+export async function sendTrainerClosedUpgradeEmail({ to, clientName, trainerName, endsAt, appBase }) {
+  const trainer = trainerName || "Your personal trainer";
+  const basic = PLANS[PLAN_KEYS.BASIC];
+  const pro = PLANS[PLAN_KEYS.PRO];
+  const until = endsAt ? longDate(endsAt) : "the end of the month you've paid for";
+  await sendSimple({
+    to,
+    clientName,
+    subject: "Your trainer's account on Fit4 The Future Online has closed",
+    intro: `${trainer}'s trainer account on Fit4 The Future Online has closed, so you're no longer linked to them in the app. You keep your upgraded plan until ${until}, and it won't renew.`,
+    points: [
+      "Your workouts, progress, measurements and the programmes you built yourself are all still here.",
+      "Programmes your trainer built are now read only. You can make the ones you ran yourself editable again from the programme's page; ones your trainer ran with you stay view only.",
+      "Chat with your trainer has ended.",
+      `The discounted price was for clients training with a PT. To keep using the app after ${until}, choose ${basic.name} (${formatPrice(basic.pricePence)}/month, up to 5 programmes) or ${pro.name} (${formatPrice(pro.pricePence)}/month, unlimited programmes and an online PT).`,
+    ],
+    link: appBase ? new URL("/billing", appBase).toString() : null,
+    linkLabel: "Choose a plan",
+  });
+}
+
+// Tells someone their free trial has ended: what they keep, and the plans
+// to choose from (prices from PLANS). `trainer`: it was the trainer trial,
+// so the trainer tiers are offered instead.
+export async function sendTrialEndedEmail({ to, name, trainer = false, endedAt, appBase }) {
+  const on = endedAt ? ` on ${longDate(endedAt)}` : "";
+  const basic = PLANS[PLAN_KEYS.BASIC];
+  const pro = PLANS[PLAN_KEYS.PRO];
+  const tiers = PLAN_ORDER[AUDIENCES.TRAINER].map((k) => PLANS[k]).filter((p) => p.pricePence > 0);
+  const points = trainer
+    ? [
+        "Your account, programmes and templates are all still here.",
+        ...tiers.map((p) => `${p.name} — ${formatPrice(p.pricePence)}/month, up to ${p.clientLimit} in-person clients`),
+        "Pro members you take on never use a place.",
+      ]
+    : [
+        "Your workouts, progress, measurements and programmes are all still here.",
+        `${basic.name} — ${formatPrice(basic.pricePence)}/month: full access and up to 5 programmes of your own (add 5 more any time for ${formatPrice(PROGRAMME_PACK.pricePence)}).`,
+        `${pro.name} — ${formatPrice(pro.pricePence)}/month: unlimited programmes, your own online personal trainer, and chat with them in the app.`,
+      ];
+  await sendSimple({
+    to,
+    clientName: name,
+    subject: trainer ? "Your Fit4 The Future Online trainer trial has ended" : "Your Fit4 The Future Online free trial has ended",
+    intro: trainer
+      ? `Your free trainer trial ended${on}. Choose a trainer plan to keep using Trainer mode:`
+      : `Your free trial ended${on}. To keep using the app, choose a plan:`,
+    points,
+    link: appBase ? new URL(trainer ? "/subscribe?for=trainer" : "/subscribe", appBase).toString() : null,
+    linkLabel: "Choose a plan",
+  });
+}
+
+// Tells someone their monthly renewal was declined. `backToInPerson`: an
+// upgraded in-person client, who's back on the free in-person plan rather
+// than losing access.
+export async function sendPaymentFailedEmail({ to, name, planName, backToInPerson, appBase }) {
+  const plan = planName || "plan";
+  await sendSimple({
+    to,
+    clientName: name,
+    subject: backToInPerson ? `Your ${plan} payment didn't go through` : "Your Fit4 The Future Online plan has expired",
+    intro: backToInPerson
+      ? `We couldn't take this month's payment for ${plan}, so you're back on the free in-person plan your trainer covers.`
+      : `We couldn't take this month's payment for your ${plan} plan, so it has expired and you can't use the app until it's paid.`,
+    points: backToInPerson
+      ? [
+          "You're still with your trainer, and your workouts, progress and programmes are all still here.",
+          "Upgrade again from Plan & billing whenever you like.",
+        ]
+      : [
+          "Your workouts, progress and programmes are all still here.",
+          "Update your card on Plan & billing and we'll take the payment straight away, or choose a different plan.",
+        ],
+    link: appBase ? new URL("/billing", appBase).toString() : null,
+    linkLabel: backToInPerson ? "Plan & billing" : "Update your card",
+  });
+}
+
+// Tells someone their (non-trial) plan has ended — a cancelled plan that ran
+// out, an upgrade that ended when their trainer's account closed, or an
+// in-person client left without a trainer — and what to choose to carry on.
+export async function sendPlanEndedEmail({ to, name, planName, trainer = false, endedAt, appBase }) {
+  const on = endedAt ? ` on ${longDate(endedAt)}` : "";
+  const basic = PLANS[PLAN_KEYS.BASIC];
+  const pro = PLANS[PLAN_KEYS.PRO];
+  const tiers = PLAN_ORDER[AUDIENCES.TRAINER].map((k) => PLANS[k]).filter((p) => p.pricePence > 0);
+  await sendSimple({
+    to,
+    clientName: name,
+    subject: "Your Fit4 The Future Online plan has expired",
+    intro: `Your ${planName ? `${planName} plan` : "plan"} ended${on}, so you can't use the app until you choose a plan. Your account is still open.`,
+    points: trainer
+      ? [
+          "Your account, programmes and templates are all still here.",
+          ...tiers.map((p) => `${p.name} — ${formatPrice(p.pricePence)}/month, up to ${p.clientLimit} in-person clients`),
+        ]
+      : [
+          "Your workouts, progress, measurements and programmes are all still here.",
+          `${basic.name} — ${formatPrice(basic.pricePence)}/month: full access and up to 5 programmes of your own.`,
+          `${pro.name} — ${formatPrice(pro.pricePence)}/month: unlimited programmes, your own online personal trainer, and chat with them in the app.`,
+        ],
+    link: appBase ? new URL(trainer ? "/subscribe?for=trainer" : "/subscribe", appBase).toString() : null,
+    linkLabel: "Choose a plan",
+  });
+}
+
+// Warns a PT whose plan has ended unpaid that their clients will be
+// released on `graceEndsAt` unless they pay before then.
+export async function sendTrainerGraceWarningEmail({ to, trainerName, endedAt, graceEndsAt, clientCount, appBase }) {
+  const by = longDate(graceEndsAt);
+  const clients = `${clientCount} client${clientCount === 1 ? "" : "s"}`;
+  await sendSimple({
+    to,
+    clientName: trainerName,
+    subject: `Action needed: your clients will be released on ${by}`,
+    intro: `Your trainer plan on Fit4 The Future Online ended on ${longDate(endedAt)} without payment. Your ${clients} can keep using the app until ${by}.`,
+    points: [
+      `Choose a trainer plan before ${by} to keep your account and all your clients.`,
+      `If we haven't received payment by then, your trainer account will be deactivated and all your clients released. In-person clients will move to a free trial, and clients who upgraded will keep their plan until it ends and then need to pay for their own.`,
+      "You and your clients can keep using the app until then, but you can't add new clients until you've paid.",
+    ],
+    link: appBase ? new URL("/subscribe", appBase).toString() : null,
+    linkLabel: "Choose a trainer plan",
+  });
+}
+
+// Tells a PT their account has been deactivated for non-payment and how
+// many clients were released.
+export async function sendTrainerDeactivatedEmail({ to, trainerName, releasedCount, appBase }) {
+  await sendSimple({
+    to,
+    clientName: trainerName,
+    subject: "Your Fit4 The Future Online trainer account has been deactivated",
+    intro: `We didn't receive payment for your trainer plan, so your trainer account has been deactivated and ${releasedCount} client${releasedCount === 1 ? " has" : "s have"} been released.`,
+    points: [
+      "Your released clients have been emailed. They're no longer linked to you, and your pending invites have been cancelled.",
+      "You can still sign in. Choose a trainer plan to reactivate your account — you'd then need to invite or take on your clients again.",
+    ],
+    link: appBase ? new URL("/subscribe", appBase).toString() : null,
+    linkLabel: "Reactivate your account",
+  });
 }
 
 async function send({ to, replyTo, subject, text, html }) {

@@ -12,9 +12,12 @@ const cognito = new CognitoIdentityProviderClient({ region: "eu-west-2" });
 // deleted) go back to the unassigned pool, so other PTs can pick them up.
 // In-person clients are moved onto a free trial and emailed (see
 // lib/releaseClient.js). `pt`: the PT's row (for their name in the email);
-// `appBase`: the site's address for the email's link. Returns how many
-// were released.
-export async function releaseClientsOf(pt, { appBase = null } = {}) {
+// `appBase`: the site's address for the email's link. `trainerClosed`: the
+// PT's account was deactivated for not paying (see releaseClient). Returns
+// how many were released.
+// `events`: an array to push a line onto per client released (for the
+// daily billing job's log).
+export async function releaseClientsOf(pt, { appBase = null, trainerClosed = false, events = null } = {}) {
   let released = 0;
   let ExclusiveStartKey;
   do {
@@ -30,10 +33,15 @@ export async function releaseClientsOf(pt, { appBase = null } = {}) {
       })
     );
     for (const client of page.Items ?? []) {
-      const result = await releaseClient(client, pt.userId);
+      const result = await releaseClient(client, pt.userId, Date.now(), { trainerClosed });
       if (!result.released) continue;
       released++;
-      if (result.toTrial || result.toBasic) await emailReleasedClient(result.user, { trainerName: pt.name?.trim(), appBase });
+      let emailed = false;
+      if (result.toTrial || result.toBasic || result.keepsUpgrade) {
+        emailed = await emailReleasedClient(result.user, { trainerName: pt.name?.trim(), appBase });
+      }
+      const to = result.toTrial ? "free trial" : result.toBasic ? "Basic" : result.keepsUpgrade ? "keeps upgrade until period end" : "unlinked (own plan)";
+      events?.push(`released client ${client.userId} <${client.email ?? "no email"}> → ${to}${emailed ? ", emailed" : ""}`);
     }
     ExclusiveStartKey = page.LastEvaluatedKey;
   } while (ExclusiveStartKey);

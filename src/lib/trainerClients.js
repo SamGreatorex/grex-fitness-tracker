@@ -30,6 +30,27 @@ export async function countClientsOf(ptUserId) {
   return count;
 }
 
+// Everyone linked to a PT — in-person clients and Pro members alike.
+export async function countLinkedClientsOf(ptUserId) {
+  let count = 0;
+  let ExclusiveStartKey;
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: TABLES.users,
+        IndexName: "PtIndex",
+        KeyConditionExpression: "ptUserId = :pt",
+        ExpressionAttributeValues: { ":pt": ptUserId },
+        Select: "COUNT",
+        ExclusiveStartKey,
+      })
+    );
+    count += page.Count ?? 0;
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return count;
+}
+
 // { limit, used } for a PT (limit null = unlimited, e.g. admins).
 export async function clientAllowance(trainer) {
   return { limit: accessFor(trainer).clientLimit, used: await countClientsOf(trainer.userId) };
@@ -43,10 +64,21 @@ export async function clientAllowance(trainer) {
 // when sending another. (Two clients taken on at the same instant could
 // both pass — the limit can be overshot by one in that race, which is
 // harmless.)
-export function requireCoachingPlan(trainer) {
-  if (trainer.role === ROLES.ADMIN || accessFor(trainer).canCoach) return null;
+export function requireCoachingPlan(trainer, { adding = false } = {}) {
+  if (trainer.role === ROLES.ADMIN) return null;
+  if (adding && accessFor(trainer).inGrace) return requirePaidPlan(accessFor(trainer));
+  if (accessFor(trainer).canCoach) return null;
   return NextResponse.json(
     { error: "This trainer's plan isn't active — they need to choose a trainer plan first.", code: "trainer_plan_required" },
+    { status: 402 }
+  );
+}
+
+// A PT in their grace month (plan ended unpaid) can't add clients.
+function requirePaidPlan(access) {
+  if (!access.inGrace) return null;
+  return NextResponse.json(
+    { error: "Your trainer plan hasn't been paid — choose a plan before you add more clients.", code: "trainer_plan_unpaid" },
     { status: 402 }
   );
 }
@@ -56,6 +88,8 @@ export async function checkRoomForClient(trainer, { reserved = 0 } = {}) {
   const notCoaching = requireCoachingPlan(trainer);
   if (notCoaching) return notCoaching;
   const access = accessFor(trainer);
+  const unpaid = requirePaidPlan(access);
+  if (unpaid) return unpaid;
   const used = (await countClientsOf(trainer.userId)) + reserved;
   if (used < access.clientLimit) return null;
   const next = nextTierAbove(access.clientLimit);

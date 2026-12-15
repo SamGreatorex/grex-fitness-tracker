@@ -67,7 +67,7 @@ export const POST = withLogging("POST /api/invites", async (request) => {
   }
   // Joining takes one of the PT's client places (unless they already have them).
   if (user.ptUserId !== pt.userId) {
-    if (!accessFor(pt).canCoach && pt.role !== ROLES.ADMIN) {
+    if ((!accessFor(pt).canCoach || accessFor(pt).inGrace) && pt.role !== ROLES.ADMIN) {
       return NextResponse.json({ error: "Your trainer's account isn't active at the moment — let them know." }, { status: 409 });
     }
     const full = await checkRoomForClient(pt);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api } from "../../lib/apiClient";
 import { useAuth } from "../../components/AuthProvider";
 import AppHeader from "../../components/AppHeader";
+import TrainerGraceBanner from "../../components/TrainerGraceBanner";
 import Avatar from "../../components/Avatar";
 import InviteClients from "./InviteClients";
 import Pager, { byName, pageOf } from "./Pager";
@@ -72,6 +73,7 @@ export default function TrainerHome() {
       <AppHeader />
       <main className={styles.main}>
         <h1 className={styles.title}>Trainer</h1>
+        <TrainerGraceBanner next="/trainer" />
         <div className={styles.headerRow}>
           <p className={styles.subtitle}>Manage your clients and build their programmes.</p>
           <Link href="/trainer/templates" className={styles.ghostButton}>

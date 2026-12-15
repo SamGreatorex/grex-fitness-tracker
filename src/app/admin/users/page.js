@@ -149,6 +149,15 @@ function planSummary(u) {
   const a = accessFor(u);
   const sub = u.subscription;
   if (a.staff) return { badge: "Admin", tone: "muted", detail: "No plan needed" };
+  // PTs who didn't pay (see enforceTrainerPayment in lib/subscriptions.js).
+  if (u.deactivatedAt) return { badge: "Deactivated", tone: "bad", detail: `Didn't pay — deactivated and clients released ${fmt(u.deactivatedAt)}` };
+  if (u.trainerGrace && !a.hasAccess) {
+    return {
+      badge: PLANS[sub?.plan]?.name ?? "No plan",
+      tone: "bad",
+      detail: `Not paid since ${fmt(u.trainerGrace.endedAt)} · clients released ${fmt(u.trainerGrace.endsAt)} unless they pay`,
+    };
+  }
   if (!sub) return { badge: "No plan", tone: "muted", detail: "Hasn't chosen a plan yet" };
   const plan = PLANS[sub.plan];
   if (isInPerson(sub.plan)) {
@@ -173,12 +182,19 @@ function planSummary(u) {
   if (sub.status === SUBSCRIPTION_STATUS.TRIALING) {
     const left = `${a.trialDaysLeft} day${a.trialDaysLeft === 1 ? "" : "s"} left · ends ${fmt(sub.trialEndsAt)}`;
     // Started when their PT released them from in-person training.
-    const from = sub.fromInPerson ? `Released by their PT ${fmt(sub.fromInPerson.releasedAt)} · ` : "";
+    const from = !sub.fromInPerson
+      ? ""
+      : sub.fromInPerson.reason === "trainer_deactivated"
+        ? `Released when their PT was deactivated ${fmt(sub.fromInPerson.releasedAt)} · `
+        : `Released by their PT ${fmt(sub.fromInPerson.releasedAt)} · `;
     return { badge: plan.name, tone: "trial", detail: from + left };
   }
   const tone = sub.plan === PLAN_KEYS.PRO || sub.plan === PLAN_KEYS.CLIENT_PRO || isTrainerPlan(sub.plan) ? "pro" : "basic";
   if (sub.plan === PLAN_KEYS.CLIENT_PRO) {
     const upgraded = `Upgraded in-person client since ${fmt(sub.startedAt)} · `;
+    if (sub.trainerLeft) {
+      return { badge: plan.name, tone, detail: `${upgraded}PT deactivated ${fmt(sub.trainerLeft.releasedAt)} · ends ${fmt(sub.currentPeriodEnd)}, then needs Basic or Pro` };
+    }
     return sub.cancelAtPeriodEnd
       ? { badge: plan.name, tone, detail: `${upgraded}cancelled · back to free in-person ${fmt(sub.currentPeriodEnd)}` }
       : { badge: plan.name, tone, detail: `${upgraded}renews ${fmt(sub.currentPeriodEnd)} · ${formatPrice(plan.pricePence)}/month` };

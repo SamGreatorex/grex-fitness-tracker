@@ -46,6 +46,21 @@
   line-height: 1.45;
 }
 
+/* A PT whose clients are about to be released for non-payment. */
+.warning {
+  opacity: 1;
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.warning .account {
+  color: var(--foreground);
+  opacity: 0.75;
+}
+
 .account {
   opacity: 0.8;
 }

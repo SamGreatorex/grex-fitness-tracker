@@ -3,8 +3,9 @@ Description: >
   Grex Fitness Tracker — Cognito User Pool, DynamoDB tables for programs,
   program runs, workout sessions and the exercise library, and an S3 bucket
   for exercise images/videos. Standalone stack, deployed by deploy.sh.
-  No compute here — the Next.js app talks to these resources directly
-  (Amplify Auth client-side, AWS SDK from API routes server-side).
+  The Next.js app talks to these resources directly (Amplify Auth
+  client-side, AWS SDK from API routes server-side). The only compute is
+  an optional daily Lambda that calls the app's billing job.
 
 Parameters:
   AppName:
@@ -32,7 +33,28 @@ Parameters:
     Default: Fit4 The Future
     Description: Display name on emails sent through SES.
 
+  BillingJobUrl:
+    Type: String
+    Default: ''
+    Description: >
+      The app's address (e.g. https://f4tfonline.co.uk). When set, a Lambda
+      calls POST <BillingJobUrl>/api/cron/billing every day, so renewals,
+      payment-failed emails and PT non-payment warnings happen even if
+      nobody signs in. Leave empty for no schedule.
+  BillingJobSecret:
+    Type: String
+    Default: '4408b2b68f301fb141ba540a7d742712cf5e4610ab8f354beede23257c4d980d'
+    NoEcho: true
+    Description: Shared secret sent as x-cron-secret — the same value as the app's CRON_SECRET (at least 32 characters).
+  BillingJobSchedule:
+    Type: String
+    Default: 'cron(0 7 * * ? *)'
+    Description: When the billing job runs (UTC). Default 07:00 every day.
+
 Conditions:
+  HasBillingJob: !And
+    - !Not [!Equals [!Ref BillingJobUrl, '']]
+    - !Not [!Equals [!Ref BillingJobSecret, '']]
   UseSes: !Not [!Equals [!Ref SesFromAddress, '']]
   HasSesIdentity: !Not [!Equals [!Ref SesIdentity, '']]
 
@@ -282,6 +304,84 @@ Resources:
             Principal: '*'
             Action: s3:GetObject
             Resource: !Sub '${ExerciseMediaBucket.Arn}/*'
+
+
+  # ---- Daily billing job (only when BillingJobUrl and BillingJobSecret are set) ----
+  # A tiny Lambda the schedule runs: it calls the app's /api/cron/billing,
+  # which does the work (see src/lib/billingJob.js). The Lambda only needs
+  # to log; the app already has access to the tables and SES.
+  BillingJobRole:
+    Type: AWS::IAM::Role
+    Condition: HasBillingJob
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+
+  BillingJobFunction:
+    Type: AWS::Lambda::Function
+    Condition: HasBillingJob
+    Properties:
+      FunctionName: !Sub '${AppName}-billing-job'
+      Description: Calls the app's daily billing job (renewals, payment emails, PT non-payment).
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Timeout: 60
+      Role: !GetAtt BillingJobRole.Arn
+      Environment:
+        Variables:
+          JOB_URL: !Sub '${BillingJobUrl}/api/cron/billing'
+          CRON_SECRET: !Ref BillingJobSecret
+      Code:
+        ZipFile: |
+          exports.handler = async () => {
+            const res = await fetch(process.env.JOB_URL, {
+              method: "POST",
+              headers: { "x-cron-secret": process.env.CRON_SECRET },
+              signal: AbortSignal.timeout(55000),
+            });
+            const body = await res.text();
+            if (!res.ok) {
+              console.error("Billing job failed", res.status, body);
+              throw new Error(`Billing job failed: ${res.status}`);
+            }
+            // One log line per user, then the totals — search CloudWatch
+            // for an email address or userId to see what happened to them.
+            const { users = [], ...totals } = JSON.parse(body);
+            for (const u of users) {
+              console.log(`USER ${u.email ?? "(no email)"} ${u.userId} [${u.role ?? "user"}, ${u.plan ?? "no plan"}]: ${u.events.join("; ")}`);
+            }
+            console.log("SUMMARY", JSON.stringify(totals));
+            return totals;
+          };
+
+  BillingJobRule:
+    Type: AWS::Events::Rule
+    Condition: HasBillingJob
+    Properties:
+      Name: !Sub '${AppName}-billing-job'
+      Description: Runs the daily billing job.
+      ScheduleExpression: !Ref BillingJobSchedule
+      State: ENABLED
+      Targets:
+        - Id: billing-job
+          Arn: !GetAtt BillingJobFunction.Arn
+          RetryPolicy:
+            MaximumRetryAttempts: 2
+
+  BillingJobPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasBillingJob
+    Properties:
+      FunctionName: !Ref BillingJobFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt BillingJobRule.Arn
 
 Outputs:
   UserPoolId:

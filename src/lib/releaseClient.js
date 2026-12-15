@@ -2,7 +2,7 @@ import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLES } from "./dynamo";
 import { PLAN_KEYS, SUBSCRIPTION_STATUS, TRIAL_DAYS, isClientPro, isInPerson } from "./billing";
 import { ROLES } from "./profile";
-import { sendReleasedToBasicEmail, sendReleasedToTrialEmail } from "./email";
+import { sendReleasedToBasicEmail, sendReleasedToTrialEmail, sendTrainerClosedUpgradeEmail } from "./email";
 import { listProgramsForOwner } from "./programs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,13 +18,22 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // the same price — and is emailed too; only the programmes their PT built
 // become read-only, the ones they built themselves carry on as before.
 //
+// `trainerClosed`: the release is because the PT's account was deactivated
+// (they didn't pay). In-person clients still move to a free trial; an
+// upgraded client instead keeps Pro with your trainer until the month
+// they've paid for ends (subscription.trainerLeft, set to cancel at the
+// period end) and then chooses Basic or Pro at the full price.
+//
 // `client`: their users row (at least userId and subscription). Returns
-// { released, toTrial, toBasic, user } — released false if they weren't this
-// PT's client any more (or their plan changed meanwhile); `user` is the row
-// after. Email them with emailReleasedClient when toTrial or toBasic.
-export async function releaseClient(client, ptUserId, now = Date.now()) {
+// { released, toTrial, toBasic, keepsUpgrade, user } — released false if
+// they weren't this PT's client any more (or their plan changed meanwhile);
+// `user` is the row after. Email them with emailReleasedClient when any of
+// toTrial, toBasic or keepsUpgrade.
+export async function releaseClient(client, ptUserId, now = Date.now(), { trainerClosed = false } = {}) {
   const toTrial = isInPerson(client.subscription?.plan);
-  const toBasic = isClientPro(client.subscription?.plan);
+  const upgraded = isClientPro(client.subscription?.plan);
+  const keepsUpgrade = upgraded && trainerClosed;
+  const toBasic = upgraded && !trainerClosed;
   const nowIso = new Date(now).toISOString();
   const values = { ":pt": ptUserId };
   let update = "REMOVE ptUserId, ptAssignedAt";
@@ -46,7 +55,7 @@ export async function releaseClient(client, ptUserId, now = Date.now()) {
         startedAt: nowIso,
         trialEndsAt: new Date(now + TRIAL_DAYS * DAY_MS).toISOString(),
         // Why they're on a trial — for support, and the admin Users page.
-        fromInPerson: { ptUserId, releasedAt: nowIso },
+        fromInPerson: { ptUserId, releasedAt: nowIso, ...(trainerClosed && { reason: "trainer_deactivated" }) },
       },
       ":user": ROLES.USER,
       ":now": nowIso,
@@ -73,6 +82,23 @@ export async function releaseClient(client, ptUserId, now = Date.now()) {
     });
   }
 
+  if (keepsUpgrade) {
+    update =
+      "SET #sub.trainerLeft = :from, #sub.cancelAtPeriodEnd = :true, " +
+      "billingVersion = if_not_exists(billingVersion, :zero) + :one, updatedAt = :now " +
+      update;
+    condition += " AND #sub.#plan = :clientPro";
+    Object.assign(names, { "#sub": "subscription", "#plan": "plan" });
+    Object.assign(values, {
+      ":from": { ptUserId, releasedAt: nowIso, reason: "trainer_deactivated" },
+      ":true": true,
+      ":now": nowIso,
+      ":zero": 0,
+      ":one": 1,
+      ":clientPro": PLAN_KEYS.CLIENT_PRO,
+    });
+  }
+
   try {
     const { Attributes } = await ddb.send(
       new UpdateCommand({
@@ -86,10 +112,10 @@ export async function releaseClient(client, ptUserId, now = Date.now()) {
       })
     );
     if (toTrial) await lockProgrammes(client.userId, nowIso);
-    if (toBasic) await lockProgrammes(client.userId, nowIso, { trainerBuiltOnly: true });
-    return { released: true, toTrial, toBasic, user: Attributes };
+    if (upgraded) await lockProgrammes(client.userId, nowIso, { trainerBuiltOnly: true });
+    return { released: true, toTrial, toBasic, keepsUpgrade, user: Attributes };
   } catch (err) {
-    if (err.name === "ConditionalCheckFailedException") return { released: false, toTrial: false, toBasic: false, user: null };
+    if (err.name === "ConditionalCheckFailedException") return { released: false, toTrial: false, toBasic: false, keepsUpgrade: false, user: null };
     throw err;
   }
 }
@@ -130,7 +156,18 @@ async function lockProgrammes(userId, nowIso, { trainerBuiltOnly = false } = {})
 // address for the link in the email (null → no link).
 export async function emailReleasedClient(user, { trainerName, appBase }) {
   if (!user?.email) return false;
+  const trainerClosed = !!user.subscription?.trainerLeft || user.subscription?.fromInPerson?.reason === "trainer_deactivated";
   try {
+    if (isClientPro(user.subscription?.plan) && user.subscription.trainerLeft) {
+      await sendTrainerClosedUpgradeEmail({
+        to: user.email,
+        clientName: user.name?.trim(),
+        trainerName,
+        endsAt: user.subscription.currentPeriodEnd,
+        appBase,
+      });
+      return true;
+    }
     if (user.subscription?.plan === PLAN_KEYS.BASIC) {
       await sendReleasedToBasicEmail({
         to: user.email,
@@ -148,6 +185,7 @@ export async function emailReleasedClient(user, { trainerName, appBase }) {
       trainerName,
       trialEndsAt: user.subscription?.trialEndsAt,
       appBase,
+      trainerClosed,
     });
     return true;
   } catch (err) {

@@ -30,6 +30,12 @@ function statusLine(sub, access) {
         : { text: `Ended ${fmtDate(sub.trialEndsAt)}.`, tone: "warn" };
     case SUBSCRIPTION_STATUS.ACTIVE:
       if (!access.hasAccess) return { text: "Renewal due — reload to update.", tone: "warn" };
+      if (sub.trainerLeft) {
+        return {
+          text: `Your trainer's account has closed. You keep Pro features until ${fmtDate(sub.currentPeriodEnd)} and it won't renew — choose Basic or Pro to carry on after that.`,
+          tone: "warn",
+        };
+      }
       if (sub.cancelAtPeriodEnd && isClientPro(sub.plan)) {
         return { text: `Cancelled — Pro features until ${fmtDate(sub.currentPeriodEnd)}, then you're back to a free in-person client.`, tone: "warn" };
       }
@@ -89,10 +95,12 @@ export default function BillingPage() {
   const status = data && statusLine(sub, access);
   const card = sub?.paymentMethod;
   // A live paid monthly plan (not a trial or an in-person client) — can be cancelled or resumed.
-  const canManagePaidPlan = !!access?.hasAccess && sub?.status === SUBSCRIPTION_STATUS.ACTIVE && !isInPerson(sub.plan);
+  // (Not an upgrade whose trainer's account closed: that just runs out.)
+  const canManagePaidPlan = !!access?.hasAccess && sub?.status === SUBSCRIPTION_STATUS.ACTIVE && !isInPerson(sub.plan) && !sub.trainerLeft;
   // An in-person client still with their PT: they can't pick another plan,
   // only take the discounted upgrade (or, once upgraded, cancel it).
-  const withTrainer = !!access?.hasAccess && isTrainerClientPlan(sub?.plan);
+  const withTrainer = !!access?.hasAccess && isTrainerClientPlan(sub?.plan) && !sub.trainerLeft;
+  const standing = data?.trainerStanding;
   const canUpgrade = withTrainer && isInPerson(sub.plan);
   const upgradePlan = PLANS[PLAN_KEYS.CLIENT_PRO];
   const upgrade = (paymentMethod) => run("subscribe", { plan: PLAN_KEYS.CLIENT_PRO, ...(paymentMethod && { paymentMethod }) });
@@ -117,6 +125,17 @@ export default function BillingPage() {
           <>
             {message && <p className={styles.success}>{message}</p>}
             {error && <p className={styles.error}>{error}</p>}
+            {standing?.deactivatedAt ? (
+              <p className={styles.error}>
+                Your trainer account was deactivated on {fmtDate(standing.deactivatedAt)} because we didn&apos;t receive payment, and your clients
+                were released. Choose a trainer plan to reactivate it.
+              </p>
+            ) : standing?.graceEndsAt ? (
+              <p className={styles.error}>
+                Your plan ended on {fmtDate(standing.endedAt)}. Your clients can use the app until {fmtDate(standing.graceEndsAt)}. Choose a plan
+                before then, or your account will be deactivated and all your clients released.
+              </p>
+            ) : null}
 
             <section className={styles.card}>
               <div className={styles.planRow}>

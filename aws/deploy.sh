@@ -43,6 +43,11 @@ cd "$(dirname "$0")"
 PARAMS=("AppName=${APP_NAME}")
 [[ -n "${SES_FROM_ADDRESS+x}" ]] && PARAMS+=("SesFromAddress=${SES_FROM_ADDRESS}")
 [[ -n "${SES_IDENTITY+x}" ]] && PARAMS+=("SesIdentity=${SES_IDENTITY}")
+# Daily billing job (see docs/ENV_SETUP.md). BILLING_JOB_SECRET must match
+# the app's CRON_SECRET. Only passed when set, like the SES values.
+#   BILLING_JOB_URL=https://f4tfonline.co.uk BILLING_JOB_SECRET=... ./aws/deploy.sh prod
+[[ -n "${BILLING_JOB_URL+x}" ]] && PARAMS+=("BillingJobUrl=${BILLING_JOB_URL}")
+[[ -n "${BILLING_JOB_SECRET+x}" ]] && PARAMS+=("BillingJobSecret=${BILLING_JOB_SECRET}")
 
 echo "Environment: $ENVIRONMENT"
 echo "Profile:  $PROFILE"

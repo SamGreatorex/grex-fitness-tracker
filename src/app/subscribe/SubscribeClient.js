@@ -36,8 +36,28 @@ function headline(data) {
       ? { title: "Choose your trainer plan", text: "Trainer accounts now have a plan, priced by how many clients you train. You can change plan any time." }
       : { title: "Choose your plan", text: "Pick how you'd like to use F4TF. You can change plan any time." };
   }
+  const standing = data.trainerStanding;
+  if (standing?.deactivatedAt) {
+    return {
+      title: "Your trainer account has been deactivated",
+      text: `We didn't receive payment, so on ${fmtDate(standing.deactivatedAt)} your account was deactivated and your clients were released. Choose a trainer plan to reactivate it.`,
+    };
+  }
+  if (standing?.graceEndsAt) {
+    return {
+      title: "Pay now to keep your clients",
+      text: `Your plan ended on ${fmtDate(standing.endedAt)}. Your clients can use the app until ${fmtDate(standing.graceEndsAt)}. If you haven't chosen a plan by then, your account will be deactivated and all your clients released.`,
+      warning: true,
+    };
+  }
   if (subscription?.status === SUBSCRIPTION_STATUS.PAST_DUE) {
     return { title: "Your payment didn't go through", text: "Your last renewal failed. Choose a plan and add a card to carry on." };
+  }
+  if (!access.hasAccess && subscription?.trainerLeft) {
+    return {
+      title: "Choose a plan to carry on",
+      text: "Your trainer's account has closed, so your discounted Pro has ended. Choose Basic or Pro to keep using the app — your programmes and history are all still here.",
+    };
   }
   if (!access.hasAccess && isInPerson(subscription?.plan)) {
     return {
@@ -164,7 +184,7 @@ export default function SubscribeClient() {
   const savedCard = data.subscription?.paymentMethod;
   // Sign-up already chose the plan: show just its checkout.
   const showPicker = !(fromSignup && selected === signupPlan) || changingPlan;
-  const { title, text } = showPicker
+  const { title, text, warning } = showPicker
     ? headline(data)
     : { title: "Finish signing up", text: `You chose ${plan.name}. Add your card to start.` };
   const downgrade = !!current && current.audience === plan.audience && plan.pricePence < current.pricePence;
@@ -214,7 +234,7 @@ export default function SubscribeClient() {
       )}
       <main className={styles.main}>
         <h1 className={styles.title}>{title}</h1>
-        <p className={styles.subtitle}>
+        <p className={warning ? `${styles.subtitle} ${styles.warning}` : styles.subtitle}>
           {text}
           {profile?.email && <span className={styles.account}> Signed in as {profile.email}.</span>}
         </p>

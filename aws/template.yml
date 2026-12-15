@@ -37,7 +37,8 @@ Parameters:
     Type: String
     Default: ''
     Description: >
-      The app's address (e.g. https://f4tfonline.co.uk). When set, a Lambda
+      The app's address exactly as it's served, with no redirect (e.g.
+      https://www.f4tfonline.co.uk). When set, a Lambda
       calls POST <BillingJobUrl>/api/cron/billing every day, so renewals,
       payment-failed emails and PT non-payment warnings happen even if
       nobody signs in. Leave empty for no schedule.
@@ -344,7 +345,15 @@ Resources:
               method: "POST",
               headers: { "x-cron-secret": process.env.CRON_SECRET },
               signal: AbortSignal.timeout(55000),
+              // A redirect would be followed as a GET (and lose the POST), so
+              // say where it goes instead — BillingJobUrl should be that address.
+              redirect: "manual",
             });
+            if (res.status >= 300 && res.status < 400) {
+              const to = res.headers.get("location");
+              console.error(`Billing job URL redirects to ${to} — redeploy with BILLING_JOB_URL set to that site address`);
+              throw new Error(`Billing job URL redirects (${res.status}) to ${to}`);
+            }
             const body = await res.text();
             if (!res.ok) {
               console.error("Billing job failed", res.status, body);

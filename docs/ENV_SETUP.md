@@ -409,8 +409,11 @@ To turn it on, for each environment:
    server. Without `CRON_SECRET` the route returns 404.
 3. Deploy the stack with the app's address and the same secret:
    ```
-   BILLING_JOB_URL=https://f4tfonline.co.uk BILLING_JOB_SECRET=<secret> ./aws/deploy.sh prod
+   BILLING_JOB_URL=https://www.f4tfonline.co.uk BILLING_JOB_SECRET=<secret> ./aws/deploy.sh prod
    ```
+   Use the address the site is actually served on. `https://f4tfonline.co.uk`
+   redirects to `www.`, and a redirected POST arrives as a GET (405). The
+   Lambda now reports a redirect, naming where it goes.
    This creates `<app>-billing-job` (a Lambda and an EventBridge rule).
    Later deploys keep these values unless you pass them again.
 4. Check it: in the Lambda console, run `<app>-billing-job` with a test

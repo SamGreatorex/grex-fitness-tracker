@@ -1,5 +1,6 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { AUDIENCES, PLANS, PLAN_KEYS, PLAN_ORDER, PROGRAMME_PACK, TRIAL_DAYS, formatPrice } from "./billing";
+import { appUrl } from "./invites";
 
 // Emails the app sends itself (sign-up and password codes are Cognito's).
 // Sent through Amazon SES in eu-west-2 from EMAIL_FROM, default
@@ -12,6 +13,38 @@ const FROM = process.env.EMAIL_FROM || "Fit4 The Future <no-reply@f4tfonline.co.
 
 let client;
 const ses = () => (client ??= new SESv2Client({ region: REGION }));
+
+// The logo at the top of every email. Email clients fetch it from the live
+// site, so a local or unset APP_URL (which they can't reach) uses the
+// public site's copy. The dark-text version, on a white panel, so it shows
+// the same in dark-mode mail apps too.
+const LOGO_PATH = "/f4tf-logo-light.png";
+const PUBLIC_SITE = "https://www.f4tfonline.co.uk";
+function logoUrl() {
+  const base = appUrl();
+  const reachable = base && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(base);
+  return new URL(LOGO_PATH, reachable ? base : PUBLIC_SITE).toString();
+}
+
+// Wraps an email's HTML body: a centred, white, 600px-wide column with the
+// logo centred at the top.
+function layout(html) {
+  return `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f3f3f1">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f3f1">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px">
+<tr><td align="center" style="padding:28px 24px 8px;background:#ffffff;border-radius:12px 12px 0 0">
+<img src="${escapeHtml(logoUrl())}" width="180" height="120" alt="Fit4 The Future Online" style="display:block;margin:0 auto;width:180px;height:auto;border:0;outline:none;text-decoration:none">
+</td></tr>
+<tr><td style="padding:8px 28px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1a1a18">
+${html}
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body></html>`;
+}
 
 const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -197,8 +230,7 @@ export async function sendTrialEndedEmail({ to, name, trainer = false, endedAt, 
   const points = trainer
     ? [
         "Your account, programmes and templates are all still here.",
-        ...tiers.map((p) => `${p.name} — ${formatPrice(p.pricePence)}/month, up to ${p.clientLimit} in-person clients`),
-        "Pro members you take on never use a place.",
+        ...tiers.map((p) => `${p.name} — ${formatPrice(p.pricePence)}/month, up to ${p.clientLimit} in-person clients`)
       ]
     : [
         "Your workouts, progress, measurements and programmes are all still here.",
@@ -318,7 +350,7 @@ async function send({ to, replyTo, subject, text, html }) {
       Content: {
         Simple: {
           Subject: { Data: subject, Charset: "UTF-8" },
-          Body: { Text: { Data: text, Charset: "UTF-8" }, Html: { Data: html, Charset: "UTF-8" } },
+          Body: { Text: { Data: text, Charset: "UTF-8" }, Html: { Data: layout(html), Charset: "UTF-8" } },
         },
       },
     })

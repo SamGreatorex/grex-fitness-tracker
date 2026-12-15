@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-15T13:47:02.718Z",
+        "reason": "Claude: email HTML needs a web-safe font (many mail clients don't load web fonts); Arial is also the app's own body-font fallback in globals.css"
+      }
+    ]
+  }
+}

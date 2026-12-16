@@ -7,20 +7,39 @@ import styles from "./TrainerGraceBanner.module.css";
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-// For a PT whose plan ended unpaid: they keep using the app for the grace
-// month (see TRAINER_GRACE_MONTHS in lib/billing.js), so this is where they
-// find out their clients will be released unless they pay.
+// Billing notices about a trainer's unpaid plan, shown on the home screen:
+// - to the PT in their grace month (see TRAINER_GRACE_MONTHS in
+//   lib/billing.js): their clients will be released unless they pay;
+// - to an upgraded client whose trainer was deactivated: they keep Pro until
+//   the period end, then must choose a plan of their own.
 export default function TrainerGraceBanner({ next = "/" }) {
   const { profile } = useAuth();
   const access = accessFor(profile);
-  if (!access.inGrace) return null;
-  return (
-    <Link href={`/subscribe?for=trainer&next=${encodeURIComponent(next)}`} className={styles.banner} role="alert">
-      <span>
-        <strong>Your trainer plan hasn&apos;t been paid.</strong> Pay by {fmtDate(access.graceEndsAt)} or your account will be deactivated and
-        all your clients released. You can&apos;t add clients until you pay.
-      </span>
-      <span className={styles.action}>Pay now →</span>
-    </Link>
-  );
+  const sub = profile?.subscription;
+
+  if (access.inGrace) {
+    return (
+      <Link href={`/subscribe?for=trainer&next=${encodeURIComponent(next)}`} className={styles.banner} role="alert">
+        <span>
+          <strong>Your trainer plan hasn&apos;t been paid.</strong> Pay by {fmtDate(access.graceEndsAt)} or your account will be deactivated and
+          all your clients released. You can&apos;t add clients until you pay.
+        </span>
+        <span className={styles.action}>Pay now →</span>
+      </Link>
+    );
+  }
+
+  if (access.hasAccess && sub?.trainerLeft && sub.currentPeriodEnd) {
+    return (
+      <Link href={`/subscribe?next=${encodeURIComponent(next)}`} className={`${styles.banner} ${styles.warn}`} role="status">
+        <span>
+          <strong>Your trainer&apos;s account has closed.</strong> You keep Pro features until {fmtDate(sub.currentPeriodEnd)} and it won&apos;t
+          renew — choose Basic or Pro to carry on after that.
+        </span>
+        <span className={styles.action}>Choose a plan →</span>
+      </Link>
+    );
+  }
+
+  return null;
 }

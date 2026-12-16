@@ -20,3 +20,12 @@
   font-weight: 700;
   color: var(--accent-text);
 }
+
+.warn {
+  border-color: color-mix(in srgb, var(--warn-text) 55%, transparent);
+  background: color-mix(in srgb, var(--warn-text) 10%, transparent);
+}
+
+.warn .action {
+  color: var(--warn-text);
+}

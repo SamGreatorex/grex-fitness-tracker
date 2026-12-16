@@ -459,8 +459,10 @@ logged workouts, body measurements, profile picture and users-table row,
 and unassigns any clients they were training. It's safe to retry if it
 fails part-way (the users row is deleted last).
 
-The app's IAM role needs two permissions beyond the usual DynamoDB/S3 ones:
+The app's IAM role needs these permissions beyond the usual DynamoDB/S3 ones:
 
 - `dynamodb:BatchWriteItem` on the `grex-fitness-tracker-*` tables
+- `dynamodb:BatchGetItem` on the `grex-fitness-tracker-*` tables (Messages
+  loads the latest message of each conversation in one batch)
 - `cognito-idp:AdminDeleteUser` on the user pool(s):
   `arn:aws:cognito-idp:eu-west-2:<account-id>:userpool/<pool-id>`

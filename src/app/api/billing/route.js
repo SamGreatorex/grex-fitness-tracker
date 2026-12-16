@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getRequestUser } from "../../../lib/users";
 import { listProgramsForOwner } from "../../../lib/programs";
-import { applyBillingAction, programmeAllowance } from "../../../lib/subscriptions";
-import { PLANS, PROGRAMME_PACK, TRIAL_DAYS, accessFor, audienceFor } from "../../../lib/billing";
+import { addMonths, applyBillingAction, programmeAllowance } from "../../../lib/subscriptions";
+import { PLANS, PROGRAMME_PACK, TRAINER_GRACE_MONTHS, TRIAL_DAYS, accessFor, audienceFor } from "../../../lib/billing";
 import { ROLES } from "../../../lib/profile";
 import { clientAllowance } from "../../../lib/trainerClients";
 import { withLogging } from "../../../lib/apiHandler";
@@ -14,13 +14,18 @@ export const dynamic = "force-dynamic";
 
 async function summary(user) {
   const programs = await listProgramsForOwner(user.userId);
+  const clients = user.role === ROLES.PT ? await clientAllowance(user) : null;
+  const periodEnd = user.subscription?.currentPeriodEnd;
   return {
     access: accessFor(user),
     // "trainer" for PTs (who only see trainer plans), otherwise "member".
     audience: audienceFor(user),
     role: user.role,
-    // PTs: { limit, used } clients.
-    clients: user.role === ROLES.PT ? await clientAllowance(user) : null,
+    // PTs: { limit, used, linked } clients.
+    clients,
+    // PTs with clients: if their plan ends unpaid (cancelled or not renewed),
+    // the date their clients would be released after the grace month.
+    clientsReleasedAt: clients?.linked && periodEnd ? addMonths(periodEnd, TRAINER_GRACE_MONTHS) : null,
     subscription: user.subscription ?? null,
     // PTs whose plan ended unpaid: { endedAt, graceEndsAt, deactivatedAt }
     // (see enforceTrainerPayment), otherwise null.

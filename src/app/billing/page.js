@@ -357,9 +357,16 @@ export default function BillingPage() {
             </p>
           )}
           {sub.plan === PLAN_KEYS.PRO && <p>Your trainer and chat end when Pro does.</p>}
-          {plan.clientLimit != null && (
-            <p>Trainer mode closes then. Your clients stay with you, ready for when you choose a plan again.</p>
-          )}
+          {plan.clientLimit != null &&
+            (data.clientsReleasedAt ? (
+              <p>
+                Your clients then get one more month: you and they keep using the app (you just can&apos;t add new clients). If you
+                haven&apos;t chosen a plan by <strong>{fmtDate(data.clientsReleasedAt)}</strong>, your account is deactivated and all your
+                clients are released.
+              </p>
+            ) : (
+              <p>Trainer mode closes then.</p>
+            ))}
         </ConfirmDialog>
       )}
     </>

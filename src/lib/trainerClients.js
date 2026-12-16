@@ -52,8 +52,12 @@ export async function countLinkedClientsOf(ptUserId) {
 }
 
 // { limit, used } for a PT (limit null = unlimited, e.g. admins).
+// `linked` also counts the Pro members they train (who don't use a place) —
+// any linked client means a lapsed plan gets the grace month before they're
+// released (see enforceTrainerPayment).
 export async function clientAllowance(trainer) {
-  return { limit: accessFor(trainer).clientLimit, used: await countClientsOf(trainer.userId) };
+  const [used, linked] = await Promise.all([countClientsOf(trainer.userId), countLinkedClientsOf(trainer.userId)]);
+  return { limit: accessFor(trainer).clientLimit, used, linked };
 }
 
 // Before `trainer` invites (or an invite makes them) one more in-person

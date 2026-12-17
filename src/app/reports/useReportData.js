@@ -44,7 +44,8 @@ export function useReportData() {
   const [error, setError] = useState("");
 
   const requested = searchParams.get("period");
-  const granularity = GRANULARITIES.some((g) => g.key === requested) ? requested : "week";
+  // Monthly unless another view was picked.
+  const granularity = GRANULARITIES.some((g) => g.key === requested) ? requested : "month";
   // The period being looked at: whichever week / month / year contains
   // ?date= (default today). Never in the future.
   const requestedDate = searchParams.get("date");

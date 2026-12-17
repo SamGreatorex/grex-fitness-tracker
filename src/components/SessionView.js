@@ -31,11 +31,13 @@ import { effortColor, effortLabel } from "../lib/effort";
 import { formatCardio } from "../lib/exerciseTypes";
 import { formatSetWeight } from "../lib/units";
 import { isReadOnly, isTrainerLed, programmeBasePath } from "../lib/programLead";
+import { canRestartDay } from "../lib/restartDay";
 import styles from "./SessionView.module.css";
 
 // A session that's already been logged: its summary and every set, with
 // "Edit workout" to correct what was logged (weights, reps, effort, sets)
-// and "Restart this day" to redo it from the live workout page. Neither is
+// and "Restart this day" to redo it from the live workout page (only while
+// no later day of the run has been logged). Neither is
 // offered to a client viewing a trainer-led programme — only to whoever
 // runs it. Opens straight into editing with ?edit=1. Shared by the client's
 // own pages and trainer mode's run pages, where the `userId` route param is
@@ -58,6 +60,9 @@ export default function SessionView() {
   // Workouts logged before this one, newest first — for "Since last time".
   // Null until loaded (the section just doesn't show if they can't be).
   const [history, setHistory] = useState(null);
+  // Whether "Restart this day" is offered: not once a later day of the run
+  // has been logged (see canRestartDay). False until checked.
+  const [restartable, setRestartable] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -72,6 +77,10 @@ export default function SessionView() {
       ]);
       setSession(session);
       setProgram(program);
+      api
+        .get("/api/sessions", { runId: session.runId, ...(clientUserId && { userId: clientUserId }) })
+        .then(({ sessions }) => setRestartable(canRestartDay(program, sessions, session)))
+        .catch(() => setRestartable(false));
       historyBefore(session.completedAt, clientUserId)
         .then(setHistory)
         .catch(() => setHistory(null));
@@ -201,9 +210,11 @@ export default function SessionView() {
             <button type="button" className={styles.editButton} onClick={() => setEditing(true)}>
               Edit workout
             </button>
-            <button type="button" className={styles.restartButton} onClick={() => router.push(restartHref)}>
-              Restart this day
-            </button>
+            {restartable && (
+              <button type="button" className={styles.restartButton} onClick={() => router.push(restartHref)}>
+                Restart this day
+              </button>
+            )}
           </>
         )}
       </div>

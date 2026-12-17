@@ -11,6 +11,7 @@ import WeekProgress from "./WeekProgress";
 import { canMakeEditable, isOwnersOwn, isReadOnly, isTrainerLed, programmeBasePath } from "../lib/programLead";
 import { accessFor } from "../lib/billing";
 import ConfirmDialog, { useConfirm } from "./ConfirmDialog";
+import { canRestartDay } from "../lib/restartDay";
 import { formatCardio, isCardio } from "../lib/exerciseTypes";
 import styles from "./ProgrammeDetail.module.css";
 
@@ -189,6 +190,9 @@ export default function ProgrammeDetail({ clientName }) {
   // days can be viewed and edited, but nothing new is started there.
   const lookingBack = shownWeek > 0 && shownWeek !== currentWeek;
   const sessionByDayId = sessionsByWeek[shownWeek] ?? {};
+  // Every logged day of the run — a day can only be restarted while nothing
+  // after it has been logged (see canRestartDay).
+  const runSessions = Object.values(sessionsByWeek).flatMap((days) => Object.values(days));
   const sessionHref = (session, edit = false) =>
     `${basePath}/sessions/${encodeURIComponent(session.sessionId)}${edit ? "?edit=1" : ""}`;
 
@@ -366,9 +370,11 @@ export default function ProgrammeDetail({ clientName }) {
                   <div className={styles.dayButtonGroup}>
                     {viewButton}
                     {editButton}
-                    <button type="button" className={styles.dayButton} onClick={() => router.push(dayHref(day))}>
-                      Restart
-                    </button>
+                    {canRestartDay(program, runSessions, { week: shownWeek, dayId: day.dayId }) && (
+                      <button type="button" className={styles.dayButton} onClick={() => router.push(dayHref(day))}>
+                        Restart
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button type="button" className={styles.dayButton} onClick={() => router.push(dayHref(day))}>

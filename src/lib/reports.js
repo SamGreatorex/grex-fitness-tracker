@@ -337,3 +337,52 @@ export function bodyMetricSeries(entries, getValue, granularity, range) {
   }
   return toSortedSeries(buckets, granularity, (values) => values[values.length - 1]);
 }
+
+// ---- Point-in-time readings (body weight, tape measurements) ----
+// A weigh-in is a reading, not an amount, so a period is best shown as the
+// readings taken in it, and its change as its latest reading against the
+// one before it. `daily` below is a metric's "day" series (one point per
+// date — bodyMetricSeries(entries, getValue, "day")).
+
+// The readings inside one week / month / year, labelled briefly ("7 Dec")
+// for a chart's x-axis.
+export function readingsIn(daily, key, granularity) {
+  const { from, to } = periodBounds(key, granularity);
+  return daily
+    .filter((p) => p.key >= from && p.key <= to)
+    .map((p) => ({ ...p, label: utcDay(p.key).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" }) }));
+}
+
+// How much a reading moved over a period: its latest reading in the period
+// against the last one before the period started — or, with nothing
+// before, against the period's own first reading. { change, pct, from, to }
+// (from/to are day points), or null with fewer than two readings to compare.
+export function readingChange(daily, key, granularity) {
+  const { from, to } = periodBounds(key, granularity);
+  const inside = daily.filter((p) => p.key >= from && p.key <= to);
+  if (inside.length === 0) return null;
+  const last = inside[inside.length - 1];
+  const before = daily.filter((p) => p.key < from);
+  const start = before.length ? before[before.length - 1] : inside.length > 1 ? inside[0] : null;
+  if (!start) return null;
+  return { ...changeBetween(start.value, last.value), from: start, to: last };
+}
+
+// Each reading in a period with its change from the reading before it
+// (including the last one before the period), for a breakdown table.
+export function readingRows(daily, key, granularity) {
+  const { from, to } = periodBounds(key, granularity);
+  const rows = [];
+  let previous = daily.filter((p) => p.key < from).at(-1) ?? null;
+  for (const p of daily) {
+    if (p.key < from || p.key > to) continue;
+    rows.push({
+      key: p.key,
+      label: periodLabel(p.key, "day"),
+      value: p.value,
+      ...(previous ? changeBetween(previous.value, p.value) : { change: null, pct: null }),
+    });
+    previous = p;
+  }
+  return rows;
+}

@@ -9,7 +9,7 @@ import { ReportControls } from "./ReportShell";
 import { useReportData } from "./useReportData";
 import { bodyWeightFormat, lengthFormat } from "./formatters";
 import { WORKOUT_METRICS } from "./workouts/WorkoutsReport";
-import { bodyAreaWeightSeries, bodyMetricSeries } from "../../lib/reports";
+import { bodyAreaWeightSeries, bodyMetricSeries, periodTitle, readingsIn } from "../../lib/reports";
 import { MEASUREMENTS } from "../../lib/measurements";
 import { WEIGHT_UNITS, cmToDisplayLength, kgToChartWeight, lengthUnitFor } from "../../lib/units";
 import styles from "./page.module.css";
@@ -43,9 +43,13 @@ export default function ReportsOverview() {
   const weightSeries = useMemo(
     () =>
       bodyEntries
-        ? bodyMetricSeries(bodyEntries, (e) => (e.weightKg != null ? kgToChartWeight(e.weightKg, weightUnit) : null), granularity)
+        ? readingsIn(
+            bodyMetricSeries(bodyEntries, (e) => (e.weightKg != null ? kgToChartWeight(e.weightKg, weightUnit) : null), "day"),
+            selectedKey,
+            granularity
+          )
         : [],
-    [bodyEntries, weightUnit, granularity]
+    [bodyEntries, weightUnit, granularity, selectedKey]
   );
 
   // Only offer measurements that have been logged at least once.
@@ -61,16 +65,20 @@ export default function ReportsOverview() {
   const measurementSeries = useMemo(
     () =>
       bodyEntries && selectedMeasurement
-        ? bodyMetricSeries(
-            bodyEntries,
-            (e) => {
-              const cm = e.measurements?.[selectedMeasurement.key];
-              return cm != null ? cmToDisplayLength(cm, lengthUnit) : null;
-            },
+        ? readingsIn(
+            bodyMetricSeries(
+              bodyEntries,
+              (e) => {
+                const cm = e.measurements?.[selectedMeasurement.key];
+                return cm != null ? cmToDisplayLength(cm, lengthUnit) : null;
+              },
+              "day"
+            ),
+            selectedKey,
             granularity
           )
         : [],
-    [bodyEntries, selectedMeasurement, lengthUnit, granularity]
+    [bodyEntries, selectedMeasurement, lengthUnit, granularity, selectedKey]
   );
 
   const stones = weightUnit === WEIGHT_UNITS.ST_LB;
@@ -103,10 +111,9 @@ export default function ReportsOverview() {
           <>
             <ReportLink href={`/reports/weight?${q}`}>
               <TrendChart
-                title={`Body weight (${stones ? "st" : "kg"})`}
+                title={`Body weight (${stones ? "st" : "kg"}) · ${periodTitle(selectedKey, granularity)}`}
                 data={weightSeries}
-                selectedKey={selectedKey}
-                emptyText="No weigh-ins logged yet."
+                emptyText="No weigh-ins logged in this period."
                 {...bodyWeightFormat(weightUnit).chart}
               />
             </ReportLink>
@@ -129,9 +136,9 @@ export default function ReportsOverview() {
                 </div>
                 <ReportLink href={`/reports/measurements?${q}&measure=${selectedMeasurement.key}`}>
                   <TrendChart
-                    title={`${selectedMeasurement.label} (${lengthUnit})`}
+                    title={`${selectedMeasurement.label} (${lengthUnit}) · ${periodTitle(selectedKey, granularity)}`}
                     data={measurementSeries}
-                    selectedKey={selectedKey}
+                    emptyText="Not measured in this period."
                     {...lengthFormat(lengthUnit).chart}
                   />
                 </ReportLink>

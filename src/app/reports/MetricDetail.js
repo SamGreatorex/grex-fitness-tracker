@@ -10,6 +10,9 @@ import {
   periodKey,
   periodTitle,
   pointAt,
+  readingChange,
+  readingRows,
+  readingsIn,
   subPeriods,
   weekRange,
 } from "../../lib/reports";
@@ -35,8 +38,13 @@ const BREAKDOWN_COLUMNS = { day: "Day", week: "Week", month: "Month" };
 // directions ("gained"/"lost" for weight). `goodDirection` ("up" | "down")
 // colours changes green/red; leave it unset where neither is better (e.g.
 // body weight, which depends on the person's goal). `chart` is passed to
-// TrendChart as-is.
+// TrendChart as-is. `readings`: the metric is a point-in-time reading
+// (body weight, a tape measurement) — the chart and breakdown show each
+// reading in the selected period, and changes compare a period's latest
+// reading with the one before it (see readingChange), so two weigh-ins in
+// the same month still show what was gained or lost.
 export default function MetricDetail({
+  readings = false,
   title,
   seriesFor,
   granularity,
@@ -55,7 +63,11 @@ export default function MetricDetail({
   // History as it stood at the selected period (nothing after it).
   const upToSelected = series.filter((p) => p.key <= selectedKey);
   const lastBefore = upToSelected[upToSelected.length - 1] ?? null;
-  const overall = overallChange(upToSelected);
+  // Readings: one point per day logged (see readingChange).
+  const daily = readings ? seriesFor("day") : null;
+  const selectedEnd = periodBounds(selectedKey, granularity).to;
+  const overall = readings ? overallChange(daily.filter((p) => p.key <= selectedEnd)) : overallChange(upToSelected);
+  const changeName = (point, g) => (readings ? point.label : nameOf(point, g));
   const granularityLabel = GRANULARITIES.find((g) => g.key === granularity)?.label ?? "";
   // How to name a period here: a week by its Monday–Sunday dates
   // ("28 Sep – 4 Oct"), a month or year by its label.
@@ -64,7 +76,12 @@ export default function MetricDetail({
   // What's inside the selected period, counting only its own days (so a
   // week that runs into next month only counts this month's part).
   const sub = SUB_GRANULARITY[granularity];
-  const rows = breakdownRows(subPeriods(selectedKey, granularity), seriesFor(sub, periodBounds(selectedKey, granularity)));
+  // Readings list each one taken in a week or month (a year stays by month).
+  const byReading = readings && granularity !== "year";
+  const rowSub = byReading ? "day" : sub;
+  const rows = byReading
+    ? readingRows(daily, selectedKey, granularity)
+    : breakdownRows(subPeriods(selectedKey, granularity), seriesFor(sub, periodBounds(selectedKey, granularity)));
 
   const tone = (change) => {
     if (!change || !goodDirection) return styles.neutral;
@@ -115,7 +132,7 @@ export default function MetricDetail({
             <>
               <span className={`${styles.tileValue} ${tone(overall.change)}`}>{describe(overall.change)}</span>
               <span className={styles.tileNote}>
-                {pctText(overall.pct)} · {nameOf(overall.from)} to {nameOf(overall.to)}
+                {pctText(overall.pct)} · {changeName(overall.from)} to {changeName(overall.to)}
               </span>
             </>
           ) : (
@@ -130,7 +147,7 @@ export default function MetricDetail({
         {GRANULARITIES.map(({ key: g }) => {
           const gSeries = seriesFor(g);
           const gKey = periodKey(date, g);
-          const change = changeAt(gSeries, gKey);
+          const change = readings ? readingChange(daily, gKey, g) : changeAt(gSeries, gKey);
           const has = !!pointAt(gSeries, gKey);
           return (
             <div key={g} className={`${styles.tile} ${g === granularity ? styles.tileSelected : ""}`}>
@@ -139,11 +156,15 @@ export default function MetricDetail({
                 <>
                   <span className={`${styles.periodValue} ${tone(change.change)}`}>{describe(change.change)}</span>
                   <span className={`${styles.periodPct} ${tone(change.change)}`}>{pctText(change.pct)}</span>
-                  <span className={styles.tileNote}>vs {nameOf(change.from, g)}</span>
+                  <span className={styles.tileNote}>vs {changeName(change.from, g)}</span>
                 </>
               ) : (
                 <span className={styles.tileNote}>
-                  {has ? `First ${PERIOD_NAMES[g]} logged — nothing to compare yet` : `Nothing logged this ${PERIOD_NAMES[g]}`}
+                  {has
+                    ? readings
+                      ? `One reading this ${PERIOD_NAMES[g]} — nothing to compare yet`
+                      : `First ${PERIOD_NAMES[g]} logged — nothing to compare yet`
+                    : `Nothing logged this ${PERIOD_NAMES[g]}`}
                 </span>
               )}
             </div>
@@ -151,10 +172,19 @@ export default function MetricDetail({
         })}
       </div>
 
-      <TrendChart title={`${title} — ${granularityLabel.toLowerCase()}`} data={series} selectedKey={selectedKey} {...chart} />
+      {readings ? (
+        <TrendChart
+          title={`${title} — ${selectedTitle}`}
+          data={readingsIn(daily, selectedKey, granularity)}
+          emptyText={`Nothing logged in this ${PERIOD_NAMES[granularity]}.`}
+          {...chart}
+        />
+      ) : (
+        <TrendChart title={`${title} — ${granularityLabel.toLowerCase()}`} data={series} selectedKey={selectedKey} {...chart} />
+      )}
 
       <h3 className={styles.tableTitle}>
-        {BREAKDOWN_TITLES[sub]} breakdown <span className={styles.tableTitlePeriod}>· {selectedTitle}</span>
+        {BREAKDOWN_TITLES[rowSub]} breakdown <span className={styles.tableTitlePeriod}>· {selectedTitle}</span>
       </h3>
       {rows.length === 0 ? (
         <p className={styles.tableNote}>Nothing logged in this {PERIOD_NAMES[granularity]}.</p>
@@ -163,7 +193,7 @@ export default function MetricDetail({
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">{BREAKDOWN_COLUMNS[sub]}</th>
+                <th scope="col">{BREAKDOWN_COLUMNS[rowSub]}</th>
                 <th scope="col" className={styles.num}>Value</th>
                 <th scope="col" className={styles.num}>Change</th>
                 <th scope="col" className={styles.num}>%</th>

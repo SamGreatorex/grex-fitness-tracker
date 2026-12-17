@@ -66,6 +66,7 @@ export default function MeasurementsReport() {
             ))}
           </div>
           <MetricDetail
+            readings
             key={measure.key}
             title={measure.label}
             seriesFor={measureSeriesFor}

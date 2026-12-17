@@ -34,7 +34,7 @@ export default function WeightReport() {
           to see it here.
         </p>
       ) : (
-        <MetricDetail title="Body weight" seriesFor={weightSeriesFor} granularity={granularity} date={data.date} {...bodyWeightFormat(weightUnit)} />
+        <MetricDetail readings title="Body weight" seriesFor={weightSeriesFor} granularity={granularity} date={data.date} {...bodyWeightFormat(weightUnit)} />
       )}
     </ReportShell>
   );

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/apiClient";
 import { useAuth } from "./AuthProvider";
+import ConfirmDialog from "./ConfirmDialog";
 import Dropdown from "./Dropdown";
 import { isGlobalTemplate } from "../lib/templateScope";
 import styles from "./TemplatePicker.module.css";
@@ -18,6 +19,8 @@ export function useTemplatePicker() {
   const [templates, setTemplates] = useState([]);
   const [templateId, setTemplateId] = useState("");
   const [loaded, setLoaded] = useState(false);
+  // The template they picked, waiting on "replace what's in the form?".
+  const [pendingId, setPendingId] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -33,9 +36,9 @@ export function useTemplatePicker() {
   }, []);
 
   const choose = (nextId) => {
-    if (templateId !== nextId && !window.confirm("Replace what's in the form with this template?")) return;
-    setTemplateId(nextId);
+    if (templateId !== nextId) setPendingId(nextId);
   };
+  const pending = pendingId === null ? null : templates.find((t) => t.programId === pendingId);
 
   const toOption = (t) => ({
     value: t.programId,
@@ -63,6 +66,26 @@ export function useTemplatePicker() {
         />
       ) : (
         <span className={styles.none}>No templates available yet — start from a blank programme.</span>
+      )}
+      {pendingId !== null && (
+        <ConfirmDialog
+          title={pending ? "Use this template?" : "Start from blank?"}
+          confirmLabel={pending ? "Use template" : "Clear form"}
+          cancelLabel="Keep what I have"
+          onConfirm={() => {
+            setTemplateId(pendingId);
+            setPendingId(null);
+          }}
+          onCancel={() => setPendingId(null)}
+        >
+          {pending ? (
+            <p>
+              This replaces what&apos;s in the form with <strong>{pending.name}</strong>. Any days and exercises you&apos;ve added will be lost.
+            </p>
+          ) : (
+            <p>This clears the form. Any days and exercises you&apos;ve added will be lost.</p>
+          )}
+        </ConfirmDialog>
       )}
     </div>
   );

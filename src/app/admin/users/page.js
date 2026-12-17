@@ -22,6 +22,7 @@ import {
 } from "../../../lib/billing";
 import { isFreeClient, isOnlineUser, isTrainerListed, trainerStats } from "../../../lib/adminUsers";
 import styles from "./page.module.css";
+import { useConfirm } from "../../../components/ConfirmDialog";
 
 // The lists along the top: everyone, trainers (with their client numbers),
 // or members who signed up online and pay for themselves.
@@ -212,6 +213,7 @@ function planSummary(u) {
 }
 
 export default function AdminUsersPage() {
+  const [confirm, confirmDialog] = useConfirm();
   const { userId: myUserId, profile: me } = useAuth();
   const [users, setUsers] = useState(null);
   const [view, setView] = useState("all");
@@ -262,13 +264,23 @@ export default function AdminUsersPage() {
   const changeRole = async (target, role) => {
     if (role === target.role) return;
     const who = target.name || target.email;
-    if (role === ROLES.ADMIN && !window.confirm(`Make ${who} an admin? They'll be able to manage every user.`)) return;
+    if (
+      role === ROLES.ADMIN &&
+      !(await confirm({ title: "Make them an admin?", body: `${who} will be able to manage every user.`, confirmLabel: "Make admin" }))
+    ) {
+      return;
+    }
     const isTrainer = target.role === ROLES.PT || target.role === ROLES.ADMIN;
     if (
       isTrainer &&
       role === ROLES.USER &&
       users.some((u) => u.ptUserId === target.userId) &&
-      !window.confirm(`${who} has clients. Making them a User will unassign all of their clients. Continue?`)
+      !(await confirm({
+        title: "Unassign their clients?",
+        body: `${who} has clients. Making them a User will unassign all of their clients.`,
+        confirmLabel: "Make User",
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -279,11 +291,10 @@ export default function AdminUsersPage() {
     const who = target.name || target.email;
     const clientCount = users.filter((u) => u.ptUserId === target.userId).length;
     const message =
-      `Permanently delete ${who}?\n\n` +
       "This removes their sign-in, profile, programmes, workout history and body measurements. " +
       (clientCount ? `Their ${clientCount} client${clientCount === 1 ? "" : "s"} will be left without a trainer. ` : "") +
       "This can't be undone.";
-    if (!window.confirm(message)) return;
+    if (!(await confirm({ title: `Delete ${who}?`, body: message, confirmLabel: "Delete user", danger: true }))) return;
 
     setDeletingUserId(target.userId);
     setError("");
@@ -637,6 +648,7 @@ export default function AdminUsersPage() {
           </table>
         )}
       </main>
+      {confirmDialog}
     </>
   );
 }

@@ -10,6 +10,7 @@ import { isGlobalTemplate } from "../lib/templateScope";
 import { LIFT_UNITS, kgToLb } from "../lib/units";
 import { EXERCISE_NOTE_MAX_LENGTH, exerciseNoteKey } from "../lib/exerciseNotes";
 import styles from "./ProgrammeBuilder.module.css";
+import { useConfirm } from "./ConfirmDialog";
 
 const LEAD_OPTIONS = [
   {
@@ -123,6 +124,7 @@ export default function ProgrammeBuilder({
   backHref,
   deletedHref = backHref,
 }) {
+  const [confirm, confirmDialog] = useConfirm();
   const router = useRouter();
   const [form, setForm] = useState(() => (program ? toFormState(program) : toFormState(template, { fromTemplate: true })));
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -157,9 +159,19 @@ export default function ProgrammeBuilder({
 
   const addDay = () => setForm((f) => ({ ...f, days: [...f.days, emptyDay(f.days.length)] }));
 
-  const removeDay = (dayKey) => {
+  const removeDay = async (dayKey) => {
     const day = form.days.find((d) => d.key === dayKey);
-    if (day.exercises.length > 0 && !window.confirm(`Remove ${day.label || "this day"} and its exercises?`)) return;
+    if (
+      day.exercises.length > 0 &&
+      !(await confirm({
+        title: `Remove ${day.label || "this day"}?`,
+        body: "The day and its exercises will be removed from the programme.",
+        confirmLabel: "Remove day",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     setForm((f) => ({ ...f, days: f.days.filter((d) => d.key !== dayKey) }));
   };
 
@@ -250,12 +262,13 @@ export default function ProgrammeBuilder({
   };
 
   const handleDelete = async () => {
-    const message = isTemplate
-      ? `Delete the "${program.name}" template? Programmes already created from it are kept.`
+    const body = isTemplate
+      ? "Programmes already created from it are kept."
       : selfBuilt
-        ? `Delete "${program.name}"? Your logged workouts are kept, but the programme is removed.`
-        : `Delete "${program.name}"? Their logged workouts are kept, but the programme is removed.`;
-    if (!window.confirm(message)) return;
+        ? "Your logged workouts are kept, but the programme is removed."
+        : "Their logged workouts are kept, but the programme is removed.";
+    const title = isTemplate ? `Delete the "${program.name}" template?` : `Delete "${program.name}"?`;
+    if (!(await confirm({ title, body, confirmLabel: "Delete", danger: true }))) return;
     setDeleting(true);
     setError("");
     try {
@@ -548,6 +561,7 @@ export default function ProgrammeBuilder({
       {pickerDay && library && (
         <ExercisePicker library={library} addedCounts={addedCounts} onAdd={addExercise} onClose={() => setPickerDayKey(null)} />
       )}
+      {confirmDialog}
     </form>
   );
 }

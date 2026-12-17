@@ -16,10 +16,12 @@ import {
 import Avatar from "./Avatar";
 import CameraCapture from "./CameraCapture";
 import styles from "./ProfileForm.module.css";
+import { useConfirm } from "./ConfirmDialog";
 
 // Edits the signed-in user's profile. Used both by the first-time setup
 // window and the settings page. Calls onSaved(updatedProfile) on success.
 export default function ProfileForm({ profile, onSaved, submitLabel = "Save" }) {
+  const [confirm, confirmDialog] = useConfirm();
   const [name, setName] = useState(profile?.name ?? "");
   const [address, setAddress] = useState(profile?.address ?? "");
   // Both unit systems are kept in state; only the active one is shown and
@@ -85,7 +87,9 @@ export default function ProfileForm({ profile, onSaved, submitLabel = "Save" }) 
   // separate from Save so it doesn't depend on the rest of the form being valid.
   const [removing, setRemoving] = useState(false);
   const removeAvatar = async () => {
-    if (!window.confirm("Remove your profile picture?")) return;
+    if (!(await confirm({ title: "Remove your profile picture?", body: "Your picture will be deleted.", confirmLabel: "Remove", danger: true }))) {
+      return;
+    }
     setRemoving(true);
     setError("");
     setSaved(false);
@@ -351,6 +355,7 @@ export default function ProfileForm({ profile, onSaved, submitLabel = "Save" }) 
       <button type="submit" disabled={saving} className={styles.button}>
         {saving ? "Saving…" : submitLabel}
       </button>
+      {confirmDialog}
     </form>
   );
 }

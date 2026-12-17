@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./ConfirmDialog.module.css";
 
 // An "are you sure?" modal in the app's theme, in place of the browser's
@@ -77,4 +77,36 @@ export default function ConfirmDialog({
       </div>
     </dialog>
   );
+}
+
+// The same dialog as an awaitable call, for handlers that used to do
+// `if (!window.confirm(...)) return;`:
+//   const [confirm, confirmDialog] = useConfirm();
+//   if (!(await confirm({ title, body, confirmLabel, danger }))) return;
+// and render {confirmDialog} somewhere in the component. `body` is text (or
+// JSX); Cancel, ×, Escape and a backdrop click all answer false.
+export function useConfirm() {
+  const [request, setRequest] = useState(null);
+
+  const confirm = useCallback((options) => new Promise((resolve) => setRequest({ ...options, resolve })), []);
+
+  const answer = (value) => {
+    request.resolve(value);
+    setRequest(null);
+  };
+
+  const dialog = request && (
+    <ConfirmDialog
+      title={request.title}
+      confirmLabel={request.confirmLabel}
+      cancelLabel={request.cancelLabel}
+      danger={request.danger}
+      onConfirm={() => answer(true)}
+      onCancel={() => answer(false)}
+    >
+      {typeof request.body === "string" ? <p>{request.body}</p> : request.body}
+    </ConfirmDialog>
+  );
+
+  return [confirm, dialog];
 }

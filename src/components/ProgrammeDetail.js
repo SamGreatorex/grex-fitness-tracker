@@ -10,7 +10,7 @@ import AppHeader from "./AppHeader";
 import WeekProgress from "./WeekProgress";
 import { canMakeEditable, isOwnersOwn, isReadOnly, isTrainerLed, programmeBasePath } from "../lib/programLead";
 import { accessFor } from "../lib/billing";
-import ConfirmDialog from "./ConfirmDialog";
+import ConfirmDialog, { useConfirm } from "./ConfirmDialog";
 import { formatCardio, isCardio } from "../lib/exerciseTypes";
 import styles from "./ProgrammeDetail.module.css";
 
@@ -23,6 +23,7 @@ import styles from "./ProgrammeDetail.module.css";
 // read-only one (frozen when their trainer released them as an in-person
 // client) — a user-led one of those can be made editable again.
 export default function ProgrammeDetail({ clientName }) {
+  const [confirm, confirmDialog] = useConfirm();
   const { programId, userId: clientUserId } = useParams();
   const router = useRouter();
   const { user, profile, loading: sessionLoading } = useAuth();
@@ -109,11 +110,22 @@ export default function ProgrammeDetail({ clientName }) {
   };
 
   const restart = async (scope) => {
-    const confirmMessage =
+    const ok = await confirm(
       scope === "program"
-        ? "Restart this program? This removes the current run and takes you back to the start screen. Logged workouts are kept, and it begins again from week 1 when started."
-        : `Restart week ${run.currentWeek}? This clears everything logged for this week so far.`;
-    if (!window.confirm(confirmMessage)) return;
+        ? {
+            title: "Restart this programme?",
+            body: "This removes the current run and takes you back to the start screen. Logged workouts are kept, and it begins again from week 1 when started.",
+            confirmLabel: "Restart programme",
+            danger: true,
+          }
+        : {
+            title: `Restart week ${run.currentWeek}?`,
+            body: "This clears everything logged for this week so far.",
+            confirmLabel: "Restart week",
+            danger: true,
+          }
+    );
+    if (!ok) return;
 
     setRestarting(true);
     setError("");
@@ -398,6 +410,7 @@ export default function ProgrammeDetail({ clientName }) {
           )}
         </ConfirmDialog>
       )}
+      {confirmDialog}
     </>
   );
 }

@@ -10,6 +10,7 @@ import { ROLES } from "../../../lib/profile";
 import { isTrainerLed } from "../../../lib/programLead";
 import { TEMPLATE_SCOPES, isGlobalTemplate } from "../../../lib/templateScope";
 import styles from "../page.module.css";
+import { useConfirm } from "../../../components/ConfirmDialog";
 
 const ALL = "all";
 const GLOBAL = "global";
@@ -20,6 +21,7 @@ const GLOBAL = "global";
 // template, can filter by trainer, edit any, and promote a trainer's
 // template to global (or hand a global one back to its creator).
 export default function TemplatesPage() {
+  const [confirm, confirmDialog] = useConfirm();
   const { userId, profile } = useAuth();
   const isAdmin = profile?.role === ROLES.ADMIN;
   const [templates, setTemplates] = useState(null);
@@ -52,11 +54,21 @@ export default function TemplatesPage() {
   const canEdit = (t) => isAdmin || (!isGlobalTemplate(t) && t.createdBy === userId);
 
   const setScope = async (t, scope) => {
-    const message =
-      scope === TEMPLATE_SCOPES.GLOBAL
-        ? `Make "${t.name}" a global template? Every user and trainer will be able to use it, and only admins will be able to edit it.`
-        : `Make "${t.name}" private to ${t.createdByName || "its creator"} again? Programmes already started from it are kept.`;
-    if (!window.confirm(message)) return;
+    const global = scope === TEMPLATE_SCOPES.GLOBAL;
+    const ok = await confirm(
+      global
+        ? {
+            title: "Make it a global template?",
+            body: `Every user and trainer will be able to use "${t.name}", and only admins will be able to edit it.`,
+            confirmLabel: "Make global",
+          }
+        : {
+            title: "Make it private again?",
+            body: `"${t.name}" will be private to ${t.createdByName || "its creator"}. Programmes already started from it are kept.`,
+            confirmLabel: "Make private",
+          }
+    );
+    if (!ok) return;
     setBusyId(t.programId);
     setError("");
     try {
@@ -193,6 +205,7 @@ export default function TemplatesPage() {
           </>
         )}
       </main>
+      {confirmDialog}
     </>
   );
 }

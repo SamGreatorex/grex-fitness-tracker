@@ -24,6 +24,7 @@ import {
   stLbToKg,
 } from "../../lib/units";
 import styles from "./page.module.css";
+import { useConfirm } from "../../components/ConfirmDialog";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 // Dates are plain YYYY-MM-DD; parse at local noon so no timezone can shift the day.
@@ -43,6 +44,7 @@ function entryToForm(entry, lengthUnit) {
 }
 
 export default function MeasurementsPage() {
+  const [confirm, confirmDialog] = useConfirm();
   const router = useRouter();
   const { user, loading: sessionLoading, profile, setProfile } = useAuth();
   const weightUnit = profile?.weightUnit;
@@ -136,7 +138,16 @@ export default function MeasurementsPage() {
   };
 
   const handleDelete = async (entryDate) => {
-    if (!window.confirm(`Delete your measurements for ${formatDate(entryDate)}?`)) return;
+    if (
+      !(await confirm({
+        title: "Delete measurements?",
+        body: `Your measurements for ${formatDate(entryDate)} will be deleted.`,
+        confirmLabel: "Delete",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     setError("");
     try {
       const { profile: updatedProfile } = await api.delete(`/api/measurements/${entryDate}`);
@@ -445,6 +456,7 @@ export default function MeasurementsPage() {
           }}
         />
       )}
+      {confirmDialog}
     </>
   );
 }

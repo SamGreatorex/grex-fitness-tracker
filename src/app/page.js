@@ -11,7 +11,7 @@ import TrainerGraceBanner from "../components/TrainerGraceBanner";
 import ProgramCard from "../components/ProgramCard";
 import TrainerCard from "../components/TrainerCard";
 import { PLANS, PLAN_KEYS, PROGRAMME_PACK, accessFor, formatPrice, isInPerson, isOwnBuild } from "../lib/billing";
-import { canMakeEditable } from "../lib/programLead";
+import { canMakeEditable, isOverPlanLimit } from "../lib/programLead";
 import styles from "./page.module.css";
 
 function ReportsIcon() {
@@ -124,7 +124,11 @@ export default function Home() {
   const inPerson = isInPerson(access.plan);
   // Read-only programmes from their time as an in-person client that they
   // could still make editable.
-  const adoptable = programs ? programs.filter(canMakeEditable).length : 0;
+  const adoptable = programs ? programs.filter((p) => canMakeEditable(p) && !isOverPlanLimit(p)).length : 0;
+  // Made read only because they moved onto a plan (Basic) with fewer
+  // programmes than they'd built — they choose which to keep using.
+  const overLimit = programs ? programs.filter(isOverPlanLimit).length : 0;
+  const placesLeft = access.programmeLimit == null ? null : Math.max(0, access.programmeLimit - ownBuilt);
 
   return (
     <>
@@ -164,6 +168,18 @@ export default function Home() {
             <span className={styles.quickLinkTooltip}>Body measurements</span>
           </Link>
         </div>
+
+        {overLimit > 0 && !inPerson && access.hasAccess && placesLeft > 0 && (
+          <div className={styles.limitCard} role="status">
+            <p>
+              Your plan allows {access.programmeLimit} programmes, so the ones you built are view only for now. Choose up to{" "}
+              {placesLeft} to keep using: open one and tap <strong>Make editable</strong>. The rest stay here to look back on.
+            </p>
+            <Link href="/subscribe?plan=pro&next=/" className={styles.limitLink}>
+              or go Pro to keep them all
+            </Link>
+          </div>
+        )}
 
         {error && <p>{error}</p>}
 

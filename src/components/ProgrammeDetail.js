@@ -8,7 +8,7 @@ import { useAuth } from "./AuthProvider";
 import { api } from "../lib/apiClient";
 import AppHeader from "./AppHeader";
 import WeekProgress from "./WeekProgress";
-import { canMakeEditable, isOwnersOwn, isReadOnly, isTrainerLed, programmeBasePath } from "../lib/programLead";
+import { canMakeEditable, isOverPlanLimit, isOwnersOwn, isReadOnly, isTrainerLed, programmeBasePath } from "../lib/programLead";
 import { accessFor } from "../lib/billing";
 import ConfirmDialog, { useConfirm } from "./ConfirmDialog";
 import { canRestartDay } from "../lib/restartDay";
@@ -228,13 +228,16 @@ export default function ProgrammeDetail({ clientName }) {
                 {program.createdByName || "Your trainer"} ran this programme with you. It stays view only — you can still see it and
                 the workouts you logged.
               </span>
+            ) : isOverPlanLimit(program) ? (
+              <span>
+                Your plan allows {programmeLimit ?? "a limited number of"} programmes and you&apos;d built more, so they&apos;re all view
+                only until you choose which to keep. Make this one editable to run and change it again.
+              </span>
             ) : (
-              <>
-                <span>
-                  This programme came from your time with your trainer, so it&apos;s view only. Make it editable to run and change it
-                  yourself.
-                </span>
-              </>
+              <span>
+                This programme came from your time with your trainer, so it&apos;s view only. Make it editable to run and change it
+                yourself.
+              </span>
             )}
           </div>
           {mayUnlock && (

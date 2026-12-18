@@ -50,7 +50,7 @@ export const POST = withLogging("POST /api/programs/[programId]/unlock", async (
       new UpdateCommand({
         TableName: TABLES.programs,
         Key: { programId },
-        UpdateExpression: "SET adoptedAt = :now, updatedAt = :now REMOVE readOnly, readOnlyAt",
+        UpdateExpression: "SET adoptedAt = :now, updatedAt = :now REMOVE readOnly, readOnlyAt, readOnlyReason",
         ConditionExpression: "readOnly = :true AND ownerUserId = :owner",
         ExpressionAttributeValues: { ":now": now, ":true": true, ":owner": user.userId },
         ReturnValues: "ALL_NEW",

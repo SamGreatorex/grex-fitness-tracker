@@ -30,6 +30,7 @@ import { appUrl } from "./invites";
 import { notifyTrainersOfNewProMember } from "./trainerAlerts";
 import { releaseClientsOf } from "./deleteUser";
 import { emailReleasedClient, releaseClient } from "./releaseClient";
+import { enforceProgrammeLimit, planChanged } from "./programmeLimit";
 import { sendPaymentFailedEmail, sendPlanEndedEmail, sendTrainerDeactivatedEmail, sendTrainerGraceWarningEmail, sendTrialEndedEmail } from "./email";
 
 // Subscriptions live on the user's row in the users table:
@@ -242,6 +243,8 @@ async function rollForward(user, now, appBase, events) {
       // in-person), so they're told here; everyone who loses access gets the
       // one plan-expired email instead (notifyPlanExpired).
       if (payments.some((p) => p.status !== "succeeded") && isInPerson(sub.plan)) await emailPaymentFailed(saved, sub, appBase, events);
+      // A scheduled downgrade (Pro → Basic) that's just taken effect.
+      if (planChanged(user, saved)) await enforceProgrammeLimit(saved, now, events);
       return saved;
     }
     user = await reload(user.userId); // someone else updated it first — start again from theirs
@@ -540,6 +543,8 @@ export async function applyBillingAction(user, action, body = {}, now = Date.now
       if (!mayHaveTrainer(user, now) && mayHaveTrainer(saved, now) && !saved.ptUserId) {
         await notifyTrainersOfNewProMember(saved, { now, appBase: appUrl() });
       }
+      // Onto Basic from Pro (after it ran out) with more programmes than Basic allows.
+      if (planChanged(user, saved)) await enforceProgrammeLimit(saved, now);
       // A PT who's just paid is out of any grace (or deactivation) straight away.
       return { user: saved.role === ROLES.PT ? await enforceTrainerPayment(saved, now, appUrl()) : saved, message: result.message };
     }
@@ -649,7 +654,11 @@ function planAction(user, action, body, now, clientCount = 0) {
       if (current && current.audience === plan.audience && plan.pricePence < current.pricePence) {
         return {
           changes: { subscription: { ...sub, pendingPlan: target, cancelAtPeriodEnd: false } },
-          message: `You'll move to ${plan.name} on ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")} — ${current.name} stays until then.`,
+          message:
+            `You'll move to ${plan.name} on ${new Date(sub.currentPeriodEnd).toLocaleDateString("en-GB")} — ${current.name} stays until then.` +
+            (plan.programmeLimit != null && current.programmeLimit == null
+              ? ` ${plan.name} allows ${plan.programmeLimit} programmes: if you've built more, they'll all become view only then and you choose which ${plan.programmeLimit} to keep using.`
+              : ""),
         };
       }
       // New, after a trial, after it ended, upgrading, or changing kind

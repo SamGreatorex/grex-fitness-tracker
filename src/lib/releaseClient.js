@@ -4,6 +4,7 @@ import { PLAN_KEYS, SUBSCRIPTION_STATUS, TRIAL_DAYS, isClientPro, isInPerson } f
 import { ROLES } from "./profile";
 import { sendReleasedToBasicEmail, sendReleasedToTrialEmail, sendTrainerClosedUpgradeEmail } from "./email";
 import { listProgramsForOwner } from "./programs";
+import { enforceProgrammeLimit } from "./programmeLimit";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -120,6 +121,8 @@ export async function releaseClient(client, ptUserId, now = Date.now(), { traine
     );
     if (toTrial) await lockProgrammes(client.userId, nowIso);
     if (upgraded) await lockProgrammes(client.userId, nowIso, { trainerBuiltOnly: true });
+    // Now on Basic: more programmes of their own than Basic allows → all read only, to choose from.
+    if (toBasic) await enforceProgrammeLimit(Attributes, now);
     return { released: true, toTrial, toBasic, keepsUpgrade, user: Attributes };
   } catch (err) {
     if (err.name === "ConditionalCheckFailedException") return { released: false, toTrial: false, toBasic: false, keepsUpgrade: false, user: null };

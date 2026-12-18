@@ -19,6 +19,13 @@ export function isReadOnly(program) {
   return !!program?.readOnly;
 }
 
+// Programmes are also made read only when someone moves onto a plan with a
+// programme limit (Basic) having built more than it allows — all of them,
+// so they choose which to keep using (see programmeLimit.js). Those carry
+// readOnlyReason: PLAN_LIMIT_REASON, so the app can explain why.
+export const PLAN_LIMIT_REASON = "plan_limit";
+export const isOverPlanLimit = (program) => isReadOnly(program) && program.readOnlyReason === PLAN_LIMIT_REASON;
+
 export function canMakeEditable(program) {
   return isReadOnly(program) && !isTrainerLed(program);
 }

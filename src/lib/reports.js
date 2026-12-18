@@ -136,17 +136,18 @@ export function periodBounds(key, granularity) {
   return { from: `${key}-01-01`, to: `${key}-12-31` };
 }
 
-// The pieces of a period, in date order, up to today: its days, weeks or
-// months as { key, from, to, label }. A week that runs into the next (or
-// from the previous) month is cut to the days inside this one — e.g.
-// "28–30 Sept" in September — since only those days' data counts there.
-export function subPeriods(key, granularity) {
+// The pieces of a period, in date order, up to today (or the whole period
+// with `wholePeriod`, for a chart's x-axis): its days, weeks or months as
+// { key, from, to, label }. A week that runs into the next (or from the
+// previous) month is cut to the days inside this one — e.g. "28–30 Sept"
+// in September — since only those days' data counts there.
+export function subPeriods(key, granularity, { wholePeriod = false } = {}) {
   const sub = SUB_GRANULARITY[granularity];
   const bounds = periodBounds(key, granularity);
   const today = todayDate();
   const pieces = [];
   let start = sub === "week" ? mondayOf(bounds.from) : bounds.from;
-  while (start <= bounds.to && start <= today) {
+  while (start <= bounds.to && (wholePeriod || start <= today)) {
     const subKey = periodKey(start, sub);
     const own = periodBounds(subKey, sub);
     const from = own.from < bounds.from ? bounds.from : own.from;

@@ -87,9 +87,8 @@ export default function MetricDetail({
   // Readings list each one taken in a week or month (a year stays by month).
   const byReading = readings && granularity !== "year";
   const rowSub = byReading ? "day" : sub;
-  const rows = byReading
-    ? readingRows(daily, selectedKey, granularity)
-    : breakdownRows(subPeriods(selectedKey, granularity), seriesFor(sub, periodBounds(selectedKey, granularity)));
+  const subSeries = byReading ? null : seriesFor(sub, periodBounds(selectedKey, granularity));
+  const rows = byReading ? readingRows(daily, selectedKey, granularity) : breakdownRows(subPeriods(selectedKey, granularity), subSeries);
 
   const tone = (change) => {
     if (!change || !goodDirection) return styles.neutral;
@@ -188,12 +187,20 @@ export default function MetricDetail({
           {...chart}
         />
       ) : (
-        // The breakdown below, charted: a month's weeks, a week's days, a
-        // year's months — one point per row.
+        // The breakdown, charted across the whole period: every week of the
+        // month, day of the week (Mon–Sun) or month of the year (Jan–Dec),
+        // each with a dot, and 0 where nothing was logged.
         <TrendChart
           title={`${title} — ${BREAKDOWN_TITLES[rowSub].toLowerCase()} · ${selectedTitle}`}
-          data={rows.map((row) => ({ key: row.key, value: row.value, label: shortLabel(row, rowSub) }))}
-          emptyText={`Nothing logged in this ${PERIOD_NAMES[granularity]}.`}
+          data={subPeriods(selectedKey, granularity, { wholePeriod: true }).map((piece) => ({
+            key: piece.key,
+            value: pointAt(subSeries, piece.key)?.value ?? 0,
+            label: shortLabel(piece, rowSub),
+          }))}
+          // Focus the latest week / day / month with something logged, not
+          // an empty one still to come.
+          selectedKey={rows.at(-1)?.key ?? null}
+          dots
           {...chart}
         />
       )}

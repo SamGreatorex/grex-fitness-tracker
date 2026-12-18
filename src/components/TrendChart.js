@@ -61,7 +61,8 @@ function fittedDomain(values) {
 // `formatAxis` formats y-axis ticks (defaults to formatValue).
 // `selectedKey` (optional) focuses one period instead of the latest: it gets
 // the dot, the value label and the headline number — or "—" in the
-// headline if nothing was logged in it.
+// headline if nothing was logged in it. `dots` marks every point, not just
+// the focused one.
 export default function TrendChart({
   title,
   unit = "",
@@ -71,6 +72,7 @@ export default function TrendChart({
   zeroBaseline = true,
   emptyText = "No data yet for this period.",
   selectedKey,
+  dots = false,
 }) {
   const svgRef = useRef(null);
   const [hoverIndex, setHoverIndex] = useState(null);
@@ -159,7 +161,8 @@ export default function TrendChart({
               {points.length > 1 && <path className={styles.line} d={linePath} />}
 
               {points.map((p, i) => {
-                const showXLabel = points.length <= 7 || i % Math.ceil(points.length / 7) === 0 || i === points.length - 1;
+                // Every label up to 12 (a year's Jan–Dec), otherwise about 7.
+                const showXLabel = points.length <= 12 || i % Math.ceil(points.length / 7) === 0 || i === points.length - 1;
                 return (
                   <g key={p.key}>
                     {showXLabel && (
@@ -167,7 +170,11 @@ export default function TrendChart({
                         {p.label}
                       </text>
                     )}
-                    {p === focus && <circle className={styles.dot} cx={p.x} cy={p.y} r={5} />}
+                    {p === focus ? (
+                      <circle className={styles.dot} cx={p.x} cy={p.y} r={5} />
+                    ) : (
+                      dots && <circle className={styles.dot} cx={p.x} cy={p.y} r={3.5} />
+                    )}
                   </g>
                 );
               })}

@@ -13,6 +13,7 @@ import {
   PLANS,
   PLAN_KEYS,
   SUBSCRIPTION_STATUS,
+  TRIAL_DAYS,
   accessFor,
   currentPlanKey,
   formatPrice,
@@ -246,9 +247,9 @@ export default function AdminUsersPage() {
     setSavingUserId(target.userId);
     setError("");
     try {
-      const { user, releasedClients } = await api.patch(`/api/admin/users/${target.userId}`, changes);
-      if (releasedClients) {
-        // Their clients were unassigned server-side — refresh everyone.
+      const { user, releasedClients, planChanged } = await api.patch(`/api/admin/users/${target.userId}`, changes);
+      if (releasedClients || planChanged) {
+        // Their clients were unassigned, or their plan replaced, server-side — refresh everyone.
         await load();
       } else {
         // Merged, so extras from the list (programmesBuilt) are kept.
@@ -271,18 +272,24 @@ export default function AdminUsersPage() {
       return;
     }
     const isTrainer = target.role === ROLES.PT || target.role === ROLES.ADMIN;
-    if (
-      isTrainer &&
-      role === ROLES.USER &&
-      users.some((u) => u.ptUserId === target.userId) &&
-      !(await confirm({
-        title: "Unassign their clients?",
-        body: `${who} has clients. Making them a User will unassign all of their clients.`,
+    const hasClients = isTrainer && users.some((u) => u.ptUserId === target.userId);
+    const toTrial = isTrainerPlan(target.subscription?.plan);
+    if (role === ROLES.USER && (hasClients || toTrial)) {
+      const plan = PLANS[target.subscription?.plan]?.name;
+      const body = [
+        hasClients && `${who} has clients. Making them a User will unassign all of their clients.`,
+        toTrial &&
+          `Their ${plan ? `${plan} ` : ""}trainer plan ends now and they start a ${TRIAL_DAYS}-day free trial as a member — they'll choose Basic or Pro after that.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const ok = await confirm({
+        title: hasClients ? "Unassign their clients?" : "Move them to a free trial?",
+        body,
         confirmLabel: "Make User",
         danger: true,
-      }))
-    ) {
-      return;
+      });
+      if (!ok) return;
     }
     await updateUser(target, { role }, `Could not change ${who}'s role.`);
   };

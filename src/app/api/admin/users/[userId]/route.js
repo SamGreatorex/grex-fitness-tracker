@@ -7,6 +7,9 @@ import { PROGRAM_MANAGER_ROLES } from "../../../../../lib/programs";
 import { deleteUserCompletely, releaseClientsOf } from "../../../../../lib/deleteUser";
 import { withLogging } from "../../../../../lib/apiHandler";
 import { adminUserView, siteBase } from "../../../../../lib/invites";
+import { PLAN_KEYS, SUBSCRIPTION_STATUS, TRIAL_DAYS, isTrainerPlan } from "../../../../../lib/billing";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Every response here is per-user data pulled fresh from DynamoDB/S3 — it
 // must never be cached by CloudFront (Amplify Hosting sits behind it), or
@@ -37,6 +40,26 @@ export const PATCH = withLogging("PATCH /api/admin/users/[userId]", async (reque
     set.role = body.role;
   }
 
+  // A trainer made a User can't keep a trainer plan (Users choose from the
+  // member plans), so they start a member free trial — whether or not
+  // they've had one — and any unpaid-trainer grace or deactivation ends.
+  const remove = [];
+  const toTrial = set.role === ROLES.USER && target.role !== ROLES.USER && isTrainerPlan(target.subscription?.plan);
+  if (toTrial) {
+    const now = Date.now();
+    set.subscription = {
+      plan: PLAN_KEYS.TRIAL,
+      status: SUBSCRIPTION_STATUS.TRIALING,
+      startedAt: new Date(now).toISOString(),
+      trialEndsAt: new Date(now + TRIAL_DAYS * DAY_MS).toISOString(),
+      // Why they're on a trial — for support, and the admin Users page.
+      fromTrainerPlan: { plan: target.subscription.plan, changedBy: admin.userId, changedAt: new Date(now).toISOString() },
+    };
+    set.trialUsedAt = target.trialUsedAt ?? set.subscription.startedAt;
+    set.billingVersion = (target.billingVersion ?? 0) + 1;
+    remove.push("trainerGrace", "deactivatedAt");
+  }
+
   // PTs are given by trainers (taking someone on, or inviting them) from
   // Trainer mode — never by an admin here.
   if ("ptUserId" in body) {
@@ -55,7 +78,7 @@ export const PATCH = withLogging("PATCH /api/admin/users/[userId]", async (reque
     new UpdateCommand({
       TableName: TABLES.users,
       Key: { userId },
-      UpdateExpression: `SET ${setParts.join(", ")}`,
+      UpdateExpression: `SET ${setParts.join(", ")}${remove.length ? ` REMOVE ${remove.join(", ")}` : ""}`,
       ExpressionAttributeNames: names,
       ExpressionAttributeValues: values,
       ReturnValues: "ALL_NEW",
@@ -65,7 +88,7 @@ export const PATCH = withLogging("PATCH /api/admin/users/[userId]", async (reque
   const demoted = PROGRAM_MANAGER_ROLES.includes(target.role) && set.role && !PROGRAM_MANAGER_ROLES.includes(set.role);
   if (demoted) await releaseClientsOf(target, { appBase: siteBase(request) });
 
-  return NextResponse.json({ user: adminUserView(result.Attributes), releasedClients: demoted });
+  return NextResponse.json({ user: adminUserView(result.Attributes), releasedClients: demoted, planChanged: toTrial });
 });
 
 // Permanently deletes another user: their Cognito sign-in, programmes,

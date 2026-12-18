@@ -21,11 +21,13 @@ import {
   isOwnBuild,
   isTrainerPlan,
   isTrialPlan,
+  mayHaveTrainer,
 } from "./billing";
 import { chargeCard, cleanPaymentMethod } from "./payments";
 import { ROLES } from "./profile";
 import { countClientsOf, countLinkedClientsOf } from "./trainerClients";
 import { appUrl } from "./invites";
+import { notifyTrainersOfNewProMember } from "./trainerAlerts";
 import { releaseClientsOf } from "./deleteUser";
 import { emailReleasedClient, releaseClient } from "./releaseClient";
 import { sendPaymentFailedEmail, sendPlanEndedEmail, sendTrainerDeactivatedEmail, sendTrainerGraceWarningEmail, sendTrialEndedEmail } from "./email";
@@ -532,8 +534,15 @@ export async function applyBillingAction(user, action, body = {}, now = Date.now
       return { status: result.status, error: result.error };
     }
     const saved = await saveBilling(user, result.changes);
-    // A PT who's just paid is out of any grace (or deactivation) straight away.
-    if (saved) return { user: saved.role === ROLES.PT ? await enforceTrainerPayment(saved, now, appUrl()) : saved, message: result.message };
+    if (saved) {
+      // Just joined a plan that comes with a trainer, and hasn't got one:
+      // tell the trainers so one can take them on.
+      if (!mayHaveTrainer(user, now) && mayHaveTrainer(saved, now) && !saved.ptUserId) {
+        await notifyTrainersOfNewProMember(saved, { now, appBase: appUrl() });
+      }
+      // A PT who's just paid is out of any grace (or deactivation) straight away.
+      return { user: saved.role === ROLES.PT ? await enforceTrainerPayment(saved, now, appUrl()) : saved, message: result.message };
+    }
     user = await refreshSubscription(await reload(user.userId), now);
   }
   return fail(409, "Your account was just updated — please try again.");

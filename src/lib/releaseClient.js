@@ -99,6 +99,13 @@ export async function releaseClient(client, ptUserId, now = Date.now(), { traine
     });
   }
 
+  // When they lost their trainer — a Pro member left without one waits
+  // from here for another to take them on (see lib/trainerAlerts.js).
+  update = update.startsWith("SET ")
+    ? update.replace("SET ", "SET unassignedAt = :unassignedAt, ")
+    : `SET unassignedAt = :unassignedAt ${update}`;
+  values[":unassignedAt"] = nowIso;
+
   try {
     const { Attributes } = await ddb.send(
       new UpdateCommand({

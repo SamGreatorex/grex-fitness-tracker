@@ -4,6 +4,7 @@ import { PLAN_KEYS, SUBSCRIPTION_STATUS } from "./billing";
 import { ROLES } from "./profile";
 import { appUrl } from "./invites";
 import { refreshSubscription } from "./subscriptions";
+import { sendUnassignedDigest } from "./trainerAlerts";
 
 // The daily billing job (POST /api/cron/billing, called by the scheduled
 // Lambda in aws/template.yml). Subscriptions are otherwise only rolled
@@ -21,10 +22,32 @@ import { refreshSubscription } from "./subscriptions";
 //     email yet — including plans that ran out before it existed
 // Stops before `budgetMs` so the request doesn't time out; anything left
 // is picked up the next day (or when they next use the app).
+//
+// Then emails every trainer who can take on clients the list of Pro members
+// still waiting for a trainer, and how long they've waited (see
+// sendUnassignedDigest) — nothing is sent when nobody's waiting.
 export async function runBillingJob({ now = Date.now(), budgetMs = 25_000 } = {}) {
   const nowIso = new Date(now).toISOString();
   const started = Date.now();
   const summary = { checked: 0, updated: 0, failed: 0, finished: true, users: [] };
+  await refreshAll(summary, now, nowIso, started, budgetMs);
+  // After billing, so anyone who just lost their trainer is on the list.
+  try {
+    const { waiting, ...digest } = await sendUnassignedDigest({ now, appBase: appUrl() });
+    summary.trainerDigest = digest;
+    for (const w of waiting) {
+      summary.users.push({ userId: w.userId, email: w.email, role: "user", plan: w.plan, events: [`waiting for a trainer since ${w.since.slice(0, 10)}`] });
+    }
+    console.info("Billing job trainer digest", JSON.stringify(digest));
+  } catch (err) {
+    summary.trainerDigest = { error: `${err.name}: ${err.message}` };
+    console.error("Billing job: trainer digest failed", { error: err.name, message: err.message });
+  }
+  return summary;
+}
+
+// Refreshes every user with something due (see above), into `summary`.
+async function refreshAll(summary, now, nowIso, started, budgetMs) {
   let ExclusiveStartKey;
   do {
     const page = await ddb.send(
@@ -56,7 +79,7 @@ export async function runBillingJob({ now = Date.now(), budgetMs = 25_000 } = {}
     for (const user of page.Items ?? []) {
       if (Date.now() - started > budgetMs) {
         summary.finished = false;
-        return summary;
+        return;
       }
       summary.checked++;
       // One entry per user looked at, with what happened — logged here (the
@@ -78,5 +101,4 @@ export async function runBillingJob({ now = Date.now(), budgetMs = 25_000 } = {}
     }
     ExclusiveStartKey = page.LastEvaluatedKey;
   } while (ExclusiveStartKey);
-  return summary;
 }

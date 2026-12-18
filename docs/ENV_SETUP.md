@@ -401,6 +401,26 @@ Exceptions:
 goes once, whether the job or a request gets there first. A failed PT
 warning email is retried on the next run.
 
+**Pro members waiting for a trainer.** Trainers are emailed about Pro
+members who haven't got a trainer (the people Trainer mode lists under
+Available):
+
+- **When someone joins Pro** without a trainer, every trainer gets "<name>
+  has joined Pro and needs a trainer", with a link to Trainer mode. This
+  is sent straight away, not by the job.
+- **Every day**, after billing, the job emails every trainer the list of
+  members still waiting, longest first, with how long each has waited:
+  "<name> — waiting 3 days (since 12 December 2026)". Nothing is sent on
+  a day when nobody's waiting.
+
+"Trainers" means PTs on a live trainer plan, not in their unpaid grace
+month or deactivated. Admins aren't emailed. Waiting time runs from the
+later of when they started their plan and when they last lost a trainer
+(`unassignedAt`, set whenever a client is released). The job's log lists
+each waiting member as `waiting for a trainer since <date>`, and the
+summary has `trainerDigest` (`members`, `emailed`, `failed`). A failed
+send is logged and not retried until the next day.
+
 To turn it on, for each environment:
 
 1. Make a secret of at least 32 characters, e.g. `openssl rand -hex 32`.

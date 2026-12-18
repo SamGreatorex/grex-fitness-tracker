@@ -341,6 +341,48 @@ export async function sendTrainerDeactivatedEmail({ to, trainerName, releasedCou
   });
 }
 
+// Tells a trainer that a member has just joined Pro without a trainer, so
+// one of them can take them on from Trainer mode (first come, first served).
+export async function sendNewProMemberEmail({ to, trainerName, memberName, appBase }) {
+  const who = memberName || "A new member";
+  await sendSimple({
+    to,
+    clientName: trainerName,
+    subject: `${who} has joined Pro and needs a trainer`,
+    intro: `${who} has just joined Pro on Fit4 The Future Online and hasn't got a personal trainer yet.`,
+    points: [
+      "Open Trainer mode and find them under Available, then click Take on to become their trainer.",
+      "Every trainer gets this email — whoever takes them on first becomes their trainer.",
+    ],
+    link: appBase ? new URL("/trainer", appBase).toString() : null,
+    linkLabel: "Open Trainer mode",
+  });
+}
+
+// "today" / "1 day" / "5 days" since `since`.
+function waitedFor(since, now) {
+  const days = Math.floor((now - new Date(since).getTime()) / 86_400_000);
+  return days < 1 ? "since today" : `${days} day${days === 1 ? "" : "s"}`;
+}
+
+// The daily list for a trainer of Pro members still waiting for a trainer:
+// `members` [{ name, since }], longest waiting first.
+export async function sendUnassignedMembersEmail({ to, trainerName, members, now = Date.now(), appBase }) {
+  const count = `${members.length} Pro member${members.length === 1 ? "" : "s"}`;
+  await sendSimple({
+    to,
+    clientName: trainerName,
+    subject: `${count} waiting for a trainer`,
+    intro: `${count} on Fit4 The Future Online ${members.length === 1 ? "is" : "are"} still waiting for a personal trainer:`,
+    points: [
+      ...members.map((m) => `${m.name || "A member"} — waiting ${waitedFor(m.since, now)} (since ${longDate(m.since)})`),
+      "Open Trainer mode and click Take on next to anyone you can train.",
+    ],
+    link: appBase ? new URL("/trainer", appBase).toString() : null,
+    linkLabel: "Open Trainer mode",
+  });
+}
+
 async function send({ to, replyTo, subject, text, html }) {
   await ses().send(
     new SendEmailCommand({

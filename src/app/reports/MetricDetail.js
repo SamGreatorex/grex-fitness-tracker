@@ -24,6 +24,15 @@ const PERIOD_NAMES = { week: "week", month: "month", year: "year" };
 const BREAKDOWN_TITLES = { day: "Daily", week: "Weekly", month: "Monthly" };
 const BREAKDOWN_COLUMNS = { day: "Day", week: "Week", month: "Month" };
 
+// A breakdown row's chart label, short enough for the x-axis: a day as
+// "Mon", a week by its first day in the period ("9 Nov"), a month as "Jan".
+function shortLabel(row, sub) {
+  const day = new Date(`${row.from ?? row.key}T00:00:00Z`);
+  const options =
+    sub === "day" ? { weekday: "short" } : sub === "week" ? { day: "numeric", month: "short" } : { month: "short" };
+  return day.toLocaleDateString(undefined, { ...options, timeZone: "UTC" });
+}
+
 // The detail view of one report metric (body weight, a measurement, total
 // lifted…) for the selected period — the week / month / year containing
 // `date`: its value, how much it's changed since the start and versus the
@@ -68,7 +77,6 @@ export default function MetricDetail({
   const selectedEnd = periodBounds(selectedKey, granularity).to;
   const overall = readings ? overallChange(daily.filter((p) => p.key <= selectedEnd)) : overallChange(upToSelected);
   const changeName = (point, g) => (readings ? point.label : nameOf(point, g));
-  const granularityLabel = GRANULARITIES.find((g) => g.key === granularity)?.label ?? "";
   // How to name a period here: a week by its Monday–Sunday dates
   // ("28 Sep – 4 Oct"), a month or year by its label.
   const nameOf = (point, g = granularity) => (g === "week" ? weekRange(point.key) : point.label);
@@ -180,7 +188,14 @@ export default function MetricDetail({
           {...chart}
         />
       ) : (
-        <TrendChart title={`${title} — ${granularityLabel.toLowerCase()}`} data={series} selectedKey={selectedKey} {...chart} />
+        // The breakdown below, charted: a month's weeks, a week's days, a
+        // year's months — one point per row.
+        <TrendChart
+          title={`${title} — ${BREAKDOWN_TITLES[rowSub].toLowerCase()} · ${selectedTitle}`}
+          data={rows.map((row) => ({ key: row.key, value: row.value, label: shortLabel(row, rowSub) }))}
+          emptyText={`Nothing logged in this ${PERIOD_NAMES[granularity]}.`}
+          {...chart}
+        />
       )}
 
       <h3 className={styles.tableTitle}>
